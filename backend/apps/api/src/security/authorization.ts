@@ -51,10 +51,15 @@ export async function resolveAuthorization(
   const session = await db.session.findUnique({ where: { id: sessionId } });
   if (session?.activeRoleId && session.activeRoleId !== membership.roleId) {
     const grant = await db.membershipRole.findFirst({
-      where: { membershipId: membership.id, organizationId: membership.organizationId, roleId: session.activeRoleId },
+      where: {
+        membershipId: membership.id,
+        organizationId: membership.organizationId,
+        roleId: session.activeRoleId,
+      },
       include: { role: true },
     });
-    if (!grant) throw new ForbiddenException('Active role has been revoked; select an assigned role');
+    if (!grant)
+      throw new ForbiddenException('Active role has been revoked; select an assigned role');
     membership = { ...membership, roleId: grant.roleId, role: grant.role };
   }
   if (membership.role && membership.role.organizationId !== membership.organizationId)
@@ -125,7 +130,9 @@ export async function resolveAuthorization(
     customerId: membership.customerId,
     employeeId: membership.employeeId,
     roleKey: membership.role?.systemKey ?? null,
-    isOwner: membership.isOwner && ['company_owner', 'ght_owner'].includes(membership.role?.systemKey ?? ''),
+    isOwner:
+      membership.isOwner &&
+      ['company_owner', 'ght_owner'].includes(membership.role?.systemKey ?? ''),
     mfaEnrollmentRequired:
       !facts.mfaEnabled &&
       !!membership.role?.systemKey &&

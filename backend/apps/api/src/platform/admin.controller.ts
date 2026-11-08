@@ -73,7 +73,13 @@ class InviteUserDto {
   @IsOptional() @IsArray() @ArrayMaxSize(50) @IsUUID('4', { each: true }) branchIds?: string[];
 }
 class MembershipDto {
-  @IsOptional() @IsArray() @ArrayMinSize(1) @ArrayMaxSize(20) @ArrayUnique() @IsUUID('4', { each: true }) roleIds?: string[];
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(20)
+  @ArrayUnique()
+  @IsUUID('4', { each: true })
+  roleIds?: string[];
   @IsOptional() @IsUUID() roleId?: string;
   @IsOptional() @IsArray() @ArrayMaxSize(50) @IsUUID('4', { each: true }) branchIds?: string[];
 }
@@ -165,7 +171,11 @@ export class AdminController {
   @RequirePermissions('users.manage') @Get('users') async users(@Req() r: AuthenticatedRequest) {
     const members = await this.db.organizationUser.findMany({
       where: membershipWhere(r.auth),
-      include: { user: { select: userSelect }, role: true, assignedRoles: { include: { role: true } } },
+      include: {
+        user: { select: userSelect },
+        role: true,
+        assignedRoles: { include: { role: true } },
+      },
       orderBy: { createdAt: 'asc' },
     });
     return members.map((m) => ({
@@ -176,7 +186,16 @@ export class AdminController {
       createdAt: m.createdAt,
       suspendedAt: m.suspendedAt,
       user: m.user,
-      roles: [...new Map([m.role, ...m.assignedRoles.map((g) => g.role)].filter((r) => r !== null).map((r) => [r!.id, { id: r!.id, name: r!.name, key: r!.systemKey, dataScope: r!.dataScope }])).values()],
+      roles: [
+        ...new Map(
+          [m.role, ...m.assignedRoles.map((g) => g.role)]
+            .filter((r) => r !== null)
+            .map((r) => [
+              r!.id,
+              { id: r!.id, name: r!.name, key: r!.systemKey, dataScope: r!.dataScope },
+            ]),
+        ).values(),
+      ],
       role: m.role
         ? { id: m.role.id, name: m.role.name, key: m.role.systemKey, dataScope: m.role.dataScope }
         : null,
@@ -244,17 +263,28 @@ export class AdminController {
     @Body() body: MembershipDto,
     @Req() r: AuthenticatedRequest,
   ) {
-    if (!body.roleId && !body.roleIds && !body.branchIds) throw new BadRequestException('Nothing to change');
+    if (!body.roleId && !body.roleIds && !body.branchIds)
+      throw new BadRequestException('Nothing to change');
     if (body.roleId && body.roleIds) throw new BadRequestException('Use roleIds or roleId');
     return serializable(this.db, async (tx) => {
       const member = await this.member(tx, r.auth, membershipId);
       const grants = await tx.membershipRole.findMany({
-        where: { membershipId: member.id, organizationId: r.auth.organizationId }, include: { role: true },
+        where: { membershipId: member.id, organizationId: r.auth.organizationId },
+        include: { role: true },
       });
-      const current = [...new Map([member.role, ...grants.map((g) => g.role)].filter((x) => x !== null).map((x) => [x!.id, x!])).values()];
+      const current = [
+        ...new Map(
+          [member.role, ...grants.map((g) => g.role)]
+            .filter((x) => x !== null)
+            .map((x) => [x!.id, x!]),
+        ).values(),
+      ];
       const roleIds = body.roleIds ?? (body.roleId ? [body.roleId] : current.map((x) => x.id));
-      const roles = await tx.role.findMany({ where: { organizationId: r.auth.organizationId, id: { in: roleIds } } });
-      if (!roleIds.length || roles.length !== roleIds.length) throw new BadRequestException('Invalid assigned roles');
+      const roles = await tx.role.findMany({
+        where: { organizationId: r.auth.organizationId, id: { in: roleIds } },
+      });
+      if (!roleIds.length || roles.length !== roleIds.length)
+        throw new BadRequestException('Invalid assigned roles');
       const branchIds = [...new Set(body.branchIds ?? member.branchIds)];
       for (const role of current) await assertDelegable(tx, r.auth, role, member.branchIds);
       for (const role of roles) await assertDelegable(tx, r.auth, role, branchIds);
@@ -262,13 +292,33 @@ export class AdminController {
         throw new BadRequestException('Transfer ownership before changing an owner role');
       const roleId = member.roleId && roleIds.includes(member.roleId) ? member.roleId : roleIds[0];
       await tx.membershipRole.deleteMany({ where: { membershipId: member.id } });
-      await tx.membershipRole.createMany({ data: roleIds.map((id) => ({ organizationId: r.auth.organizationId, membershipId: member.id, roleId: id })) });
-      const updated = await tx.organizationUser.update({ where: { id: member.id }, data: { roleId, branchIds } });
+      await tx.membershipRole.createMany({
+        data: roleIds.map((id) => ({
+          organizationId: r.auth.organizationId,
+          membershipId: member.id,
+          roleId: id,
+        })),
+      });
+      const updated = await tx.organizationUser.update({
+        where: { id: member.id },
+        data: { roleId, branchIds },
+      });
       // Immediately invalidate removed selections across all devices; next request uses the valid default.
-      await tx.session.updateMany({ where: { userId: member.userId, organizationId: r.auth.organizationId,
-        activeRoleId: { notIn: roleIds } }, data: { activeRoleId: null } });
+      await tx.session.updateMany({
+        where: {
+          userId: member.userId,
+          organizationId: r.auth.organizationId,
+          activeRoleId: { notIn: roleIds },
+        },
+        data: { activeRoleId: null },
+      });
       await this.audit(tx, r.auth, 'MEMBERSHIP_UPDATED', 'membership', member.id, {
-        before: { roleId: member.roleId, roleIds: current.map((x) => x.id), branchIds: member.branchIds }, after: { roleId, roleIds, branchIds },
+        before: {
+          roleId: member.roleId,
+          roleIds: current.map((x) => x.id),
+          branchIds: member.branchIds,
+        },
+        after: { roleId, roleIds, branchIds },
       });
       return { id: updated.id, roleId, roleIds, branchIds };
     });
@@ -281,7 +331,10 @@ export class AdminController {
     return serializable(this.db, async (tx) => {
       const member = await this.member(tx, r.auth, membershipId);
       if (member.isOwner) throw new BadRequestException('An owner cannot be suspended');
-      const grants = await tx.membershipRole.findMany({ where: { membershipId: member.id, organizationId: r.auth.organizationId }, include: { role: true } });
+      const grants = await tx.membershipRole.findMany({
+        where: { membershipId: member.id, organizationId: r.auth.organizationId },
+        include: { role: true },
+      });
       for (const role of [member.role, ...grants.map((g) => g.role)].filter((x) => x !== null))
         await assertDelegable(tx, r.auth, role!, member.branchIds);
       if (member.status === 'SUSPENDED') return { id: member.id, status: member.status };
@@ -307,7 +360,10 @@ export class AdminController {
   ) {
     return serializable(this.db, async (tx) => {
       const member = await this.member(tx, r.auth, membershipId);
-      const grants = await tx.membershipRole.findMany({ where: { membershipId: member.id, organizationId: r.auth.organizationId }, include: { role: true } });
+      const grants = await tx.membershipRole.findMany({
+        where: { membershipId: member.id, organizationId: r.auth.organizationId },
+        include: { role: true },
+      });
       for (const role of [member.role, ...grants.map((g) => g.role)].filter((x) => x !== null))
         await assertDelegable(tx, r.auth, role!, member.branchIds);
       if (member.status === 'ACTIVE') return { id: member.id, status: member.status };
