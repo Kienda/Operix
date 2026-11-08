@@ -1,6 +1,14 @@
 import { Body, Controller, Get, Headers, Post, Req } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { IsUUID, IsEmail, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
+import {
+  IsUUID,
+  IsEmail,
+  IsOptional,
+  IsString,
+  Matches,
+  MaxLength,
+  MinLength,
+} from 'class-validator';
 import type { Request } from 'express';
 import { AccountSecurity, Public } from '../security/public.decorator';
 import { RateLimit } from '../security/rate-limit';
@@ -67,7 +75,10 @@ export class AuthController {
   @AccountSecurity() @Post('logout') logout(@Req() req: AuthenticatedRequest) {
     return this.auth.logout(req.auth);
   }
-  @AccountSecurity() @Post('switch-role') switchRole(@Body() body: SwitchRoleDto, @Req() req: AuthenticatedRequest) {
+  @AccountSecurity() @Post('switch-role') switchRole(
+    @Body() body: SwitchRoleDto,
+    @Req() req: AuthenticatedRequest,
+  ) {
     return this.auth.switchRole(req.auth, body.roleId);
   }
   @AccountSecurity() @Get('me') me(@Req() req: AuthenticatedRequest) {
