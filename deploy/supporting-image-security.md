@@ -67,3 +67,36 @@ expected to fail until actual remediation is supplied; the earlier green Phase 3
 run does not certify the broader gate. Deployment remains disabled. DNS, Nginx,
 CloudFormation, IAM, EC2 services and Tontin were not changed. Authenticated Access
 acceptance remains deferred until the intended Operix route is active.
+
+## December 2, 2026 refresh — patched candidates pass; adoption needs approval
+
+Every main run since November 18 failed the images job. New advisories affected the
+built PostgreSQL 16.15/Redis 7.4.11 candidates (busybox, OpenSSL, krb5, libxml2,
+libxslt, musl, zlib). The newest official same-line images still fail on their own:
+PostgreSQL 16.16 Alpine 3.24 (`f2f98726820d`) has 14 HIGH OS findings plus a
+vulnerable bundled gosu, and Redis 7.4.12 Alpine 3.21 (`c5d34a98396a`) has 3 HIGH busybox findings.
+
+The candidates now start from those two digests, keep the rebuilt gosu, and replace
+only the packages listed in [the candidate record](internal-support-candidates.md),
+using checksum-pinned, signature-verified official APKs. Workstation evidence (amd64):
+
+- `scan_support_images.py --candidates`: both images 0 HIGH/CRITICAL, no ignores.
+- `support_candidates_smoke.py`: Bookworm logical dump to fresh candidate restore,
+  candidate dump/restore, PostgreSQL restart, Redis same-volume continuity and
+  AOF/auth restart all pass; scratch cleanup verified; no existing volumes attached.
+
+Storage contracts are unchanged (`16-alpine-uid70`, `7.4-aof`): same majors, same
+Alpine release lines, same musl libc and UID/GID. These are minor-version changes only.
+
+**Still blocked, intentionally:** `support-images.lock.json` binds the live retained
+ECR digests to the previous build inputs. Those retained images now fail the
+publication rescan. The lock test therefore fails until a reviewer approves one of:
+publishing these refreshed supporting images and adopting them on the live staging
+volumes (a PostgreSQL 16.15 to 16.16 minor update on the same data directory, after a
+verified backup), or keeping the retained images and accepting that publication stays
+blocked. The lock was deliberately not edited to claim the old images match the new inputs.
+
+The distroless `nodejs24-debian13` base for api/worker/migrate separately carries two
+HIGH OpenSSL findings (CVE-2026-107494, CVE-2026-124709) that Debian marks
+`fix_deferred`, so no fix exists yet. Policy forbids ignoring unfixed findings, so
+the release scan stays red for those three images until Debian or distroless ship a fix.

@@ -138,7 +138,7 @@ def exercise(s):
         raise RuntimeError("Invalid custom backup")
     s.stop(source)  # Retain its volume until final cleanup; never mount it under Alpine.
     target = s.start(POSTGRES, target_volume, "postgres")
-    if "16.15" not in s.text(["exec", target, "postgres", "--version"]):
+    if "16.16" not in s.text(["exec", target, "postgres", "--version"]):
         raise RuntimeError("Unexpected PostgreSQL version")
     if "go1.27.3" not in s.text(["exec", target, "gosu", "--version"]):
         raise RuntimeError("Unpatched gosu toolchain")
@@ -179,7 +179,7 @@ def exercise(s):
     s.redis(old, "SAVE")
     s.stop(old)
     current = s.start(REDIS, volume, "redis")
-    if "v=7.4.11" not in s.text(["exec", current, "redis-server", "--version"]):
+    if "v=7.4.12" not in s.text(["exec", current, "redis-server", "--version"]):
         raise RuntimeError("Unexpected Redis version")
     if s.redis(current, "MGET", "operix:fixture:one", "operix:fixture:two").stdout.decode().strip() != "SYNTHETIC-é\nSYNTHETIC-ع":
         raise RuntimeError("Redis data differs after image change")
