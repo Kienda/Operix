@@ -1,6 +1,6 @@
 # Internal supporting candidates — preparation only
 
-These are temporary Operix-maintained PostgreSQL 16.15 and Redis 7.4.11 images.
+These are temporary Operix-maintained PostgreSQL 16.16 and Redis 7.4.12 images.
 They are **not published or approved for deployment**. The
 fixed release receiver remains installed unchanged. The separately approved
 CloudFormation update is complete; this PR prepares adoption/publication code only.
@@ -13,7 +13,7 @@ publication records registry-returned manifest digests and verifies them by pull
 [Provenance](docker/support/provenance.json) records every external digest/checksum,
 source identity and dependency checksum. [Dockerfile](docker/support.Dockerfile):
 
-- PostgreSQL uses official 16.15 Alpine 3.24 by immutable digest. Its gosu 1.19
+- PostgreSQL uses official 16.16 Alpine 3.24 by immutable digest. Its gosu 1.19
   binary is rebuilt from official tianon/gosu commit
   `6456aaa0f3c854d199d0f037f068eb97515b7513`, verified against the official tag via
   HTTPS GitHub API and git ls-remote. The lightweight tag is unsigned; do not claim
@@ -21,11 +21,17 @@ source identity and dependency checksum. [Dockerfile](docker/support.Dockerfile)
   versions are unchanged, verified against vendored checksums and Go's checksum
   database. A pinned Go 1.27.3 compiler replaces the vulnerable Go 1.24.6 runtime.
   Binary symbols/build metadata remain available to vulnerability scanners.
-- Redis retains its official 7.4.11 Alpine 3.21 digest and server binary, entrypoint,
-  UID/GID and persistence layout. Only libcrypto3/libssl3 change from 3.3.7-r1 to
-  3.3.7-r2. Official amd64/arm64 APKs are SHA256-pinned and signature-verified using
-  the pinned base's Alpine keys. Installation runs with networking disabled and
-  confirms the entire package inventory changes only in those two versions.
+- PostgreSQL also replaces only busybox, busybox-binsh and ssl_client (1.37.0-r31 to
+  r32), libcrypto3/libssl3 (3.5.9-r0 to 3.5.10-r0) and libxml2 (2.13.9-r2 to r5).
+- Redis uses official 7.4.12 Alpine 3.21 by immutable digest; its server binary,
+  entrypoint, UID/GID and persistence layout are upstream's. The base already ships
+  libcrypto3/libssl3 3.3.7-r2. Only busybox, busybox-binsh and ssl_client change
+  (1.37.0-r14 to r15).
+- Every replacement is an official amd64/arm64 APK, SHA256-pinned and
+  signature-verified using the pinned base's Alpine keys. Installation runs with
+  networking disabled and confirms the entire package inventory changes only in
+  those exact versions. Both final images pass Trivy 0.61.1 HIGH,CRITICAL with no
+  ignore rules (December 2, 2026).
 
 Fixed build inputs/Go flags support reproducibility. BuildKit provenance-attestation
 timestamps may change the outer image index digest; do not claim bit-identical
