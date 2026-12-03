@@ -31,6 +31,10 @@ async function bootstrap() {
   app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
   app.setGlobalPrefix('api');
   app.useBodyParser('json', { limit: '256kb' });
+  app.useBodyParser('raw', {
+    type: ['application/pdf', 'image/png', 'image/jpeg'],
+    limit: '500kb',
+  });
   app.useGlobalPipes(
     new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }),
   );

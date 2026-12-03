@@ -10,6 +10,7 @@ export default defineConfig({
   reporter: "list",
   use: {
     ...devices["Desktop Chrome"],
+    actionTimeout: 15000,
     screenshot: "only-on-failure",
     ...(process.env.CI ? {} : { channel: "msedge" }),
   },

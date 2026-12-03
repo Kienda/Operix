@@ -2,19 +2,20 @@ import {
   BadRequestException,
   Body,
   Controller,
+  ForbiddenException,
   Get,
   Param,
   Patch,
   Post,
   Req,
 } from '@nestjs/common';
-import { IsIn, IsNumber, IsObject, IsOptional, IsString, IsUUID, Max, Min } from 'class-validator';
+import { IsInt, IsIn, IsNumber, IsObject, IsOptional, IsString, IsUUID, Max, Min } from 'class-validator';
 import { DatabaseService } from './database.module';
 import { RequirePermissions } from '../security/permissions.decorator';
 import type { AuthenticatedRequest } from '../security/request-context';
 import { calculateSubscriptionPrice } from './subscription.util';
 import { parseEntitlements, PLAN_PRESETS } from './entitlements';
-import { money } from '../workflows/decimal';
+import { money, DecimalInput } from '../workflows/decimal';
 
 class PlanDto {
   @IsObject() entitlements!: Record<string, unknown>;
@@ -22,13 +23,14 @@ class PlanDto {
   @IsString() name!: string;
   @IsOptional() @IsString() description?: string;
   @IsIn(['USD', 'EUR', 'GNF']) currency!: string;
-  @IsNumber() @Min(0) sixMonthPrice!: number;
+  @IsOptional() @DecimalInput(2) sixMonthPrice?: string | number;
+  @IsOptional() @DecimalInput(2) monthlyPrice?: string;
   @IsOptional() @IsNumber() @Min(0) @Max(100) twentyFourMonthDiscount?: number;
 }
 class SubscriptionDto {
   @IsUUID() organizationId!: string;
   @IsUUID() planId!: string;
-  @IsIn([1, 6, 12, 24]) periodMonths!: 1 | 6 | 12 | 24;
+  @IsInt() @Min(1) @Max(120) periodMonths!: number;
   @IsOptional() @IsString() paymentMethod?: string;
   @IsOptional() @IsString() paymentReference?: string;
   @IsOptional() @IsNumber() @Min(0) amountReceived?: number;
@@ -47,37 +49,67 @@ class TransitionDto {
 export class SubscriptionsController {
   constructor(private readonly db: DatabaseService) {}
 
+  private async control(req: AuthenticatedRequest) {
+    const settings = await this.db.platformBillingSettings.findUnique({ where: { id: 'ght' } });
+    if (settings && settings.organizationId !== req.auth.organizationId)
+      throw new ForbiddenException('GHT platform membership required');
+  }
+
   @RequirePermissions('platform.plans.manage')
   @Get('plan-presets')
-  presets() {
+  async presets(@Req() req: AuthenticatedRequest) {
+    await this.control(req);
     return PLAN_PRESETS;
   }
 
   @RequirePermissions('platform.plans.manage')
   @Get('plans')
-  plans() {
-    return this.db.subscriptionPlan.findMany({ orderBy: { name: 'asc' } });
+  async plans(@Req() req: AuthenticatedRequest) {
+    await this.control(req);
+    const plans=await this.db.subscriptionPlan.findMany({ orderBy: { name: 'asc' } });
+    return plans.map(p=>({...p,monthlyPrice:p.sixMonthPrice.div(6).toDecimalPlaces(p.currency==='GNF'?0:2).toFixed()}));
   }
 
   @RequirePermissions('platform.plans.manage')
   @Post('plans')
-  plan(@Body() body: PlanDto) {
-    money(body.sixMonthPrice, body.currency);
+  async plan(@Body() body: PlanDto, @Req() req: AuthenticatedRequest) {
+    await this.control(req);
+    const {monthlyPrice,...fields}=body;
+    const price=monthlyPrice===undefined?money(body.sixMonthPrice,body.currency):money(monthlyPrice,body.currency).mul(6);
     const entitlements = parseEntitlements(body.entitlements)!;
-    return this.db.subscriptionPlan.upsert({
-      where: { key: body.key },
-      update: { ...body, entitlements },
-      create: {
-        ...body,
-        entitlements,
-        twentyFourMonthDiscount: body.twentyFourMonthDiscount ?? 10,
-      },
+    return this.db.$transaction(async (tx) => {
+      const row = await tx.subscriptionPlan.upsert({
+        where: { key: body.key },
+        update: { ...fields,sixMonthPrice:price, entitlements },
+        create: {
+          ...fields,sixMonthPrice:price,
+          entitlements,
+          twentyFourMonthDiscount: body.twentyFourMonthDiscount ?? 10,
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          organizationId: req.auth.organizationId,
+          userId: req.auth.userId,
+          action: 'SUBSCRIPTION_PLAN_CONFIGURED',
+          resource: 'subscription-plan',
+          resourceId: row.id,
+          after: {
+            key: row.key,
+            entitlements,
+            sixMonthPrice: row.sixMonthPrice.toFixed(),
+            currency: row.currency,
+          },
+        },
+      });
+      return row;
     });
   }
 
   @RequirePermissions('platform.subscriptions.manage')
   @Get('subscriptions')
-  subscriptions() {
+  async subscriptions(@Req() req: AuthenticatedRequest) {
+    await this.control(req);
     return this.db.subscription.findMany({
       include: { organization: true, plan: true },
       orderBy: { createdAt: 'desc' },
@@ -87,6 +119,9 @@ export class SubscriptionsController {
   @RequirePermissions('platform.subscriptions.manage')
   @Post('subscriptions')
   async create(@Body() body: SubscriptionDto, @Req() req: AuthenticatedRequest) {
+    await this.control(req);
+    if (body.amountReceived !== undefined || body.paymentMethod || body.paymentReference)
+      throw new BadRequestException('Record subscription funds against a GHT subscription invoice');
     const plan = await this.db.subscriptionPlan.findUniqueOrThrow({ where: { id: body.planId } });
     if (body.amountReceived != null) money(body.amountReceived, plan.currency);
     const {
@@ -94,15 +129,16 @@ export class SubscriptionsController {
       discountPercent: discount,
       effectivePrice,
     } = calculateSubscriptionPrice(
-      Number(plan.sixMonthPrice),
+      plan.sixMonthPrice.toFixed(),
       body.periodMonths,
-      Number(plan.twentyFourMonthDiscount),
+      plan.twentyFourMonthDiscount.toFixed(),
       plan.currency,
     );
     return this.db.$transaction(async (tx) => {
       const subscription = await tx.subscription.create({
         data: {
           ...body,
+          agreement: {planName:plan.name,entitlements:plan.entitlements,amount:effectivePrice,currency:plan.currency,periodMonths:body.periodMonths},
           basePrice,
           discountPercent: discount,
           effectivePrice,
@@ -141,6 +177,11 @@ export class SubscriptionsController {
     @Body() body: TransitionDto,
     @Req() req: AuthenticatedRequest,
   ) {
+    await this.control(req);
+    if (['ACTIVATE', 'EXTEND', 'REACTIVATE'].includes(body.action))
+      throw new BadRequestException(
+        'Paid activation and renewal require independently verified subscription invoice payments',
+      );
     const current = await this.db.subscription.findUniqueOrThrow({
       where: { id },
       include: { plan: true },

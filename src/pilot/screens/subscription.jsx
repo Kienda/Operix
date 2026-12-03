@@ -1,0 +1,309 @@
+import React, { useState } from "react";
+import { api } from "../api.js";
+import { lt } from "../launch-i18n.js";
+import { PageHeader, StateView, useResource, Field } from "../ui.jsx";
+import { DocumentPreview } from "./commercial.jsx";
+import {
+  Button,
+  Input,
+  Select,
+  has,
+  post,
+  useAction,
+  downloadEvidence,
+  formatMoney,
+  statusText,
+} from "./launch-ui.jsx";
+import "./launch.css";
+import { DocumentActions } from "./document-tools.jsx";
+import SubscriptionSummary from './subscription-summary.jsx';
+
+export default function Subscription({ session }) {
+  const resource = useResource(() => api("/billing"), []),
+    action = useAction();
+  const [doc, setDoc] = useState(null),
+    [payment, setPayment] = useState(null),
+    [file, setFile] = useState(null);
+  const [form, setForm] = useState({
+    requestId: crypto.randomUUID(),
+    invoiceId: "",
+    method: "ORANGE_MONEY",
+    amount: "",
+    reference: "",
+  });
+  const change = (key, value) => setForm((f) => ({ ...f, [key]: value }));
+  async function preview(path) {
+    await action.run(async () => {
+      const match = path.match(/billing\/(invoices|payments)\/([^/]+)/);
+      setDoc({
+        ...(await api(path)),
+        ...(match
+          ? {
+              shareKind:
+                match[1] === "invoices"
+                  ? "subscription_invoice"
+                  : "subscription_receipt",
+              shareResourceId: match[2],
+            }
+          : {}),
+      });
+    });
+  }
+  return (
+    <>
+      <PageHeader
+        title={lt("billing")}
+        description={lt("billingDescription")}
+      />
+      <StateView resource={resource}>
+        {(data) => (
+          <>
+            <div className="lx-tabs">
+              <Button onClick={resource.reload}>{lt("refresh")}</Button>
+              {doc && (
+                <>
+                  <Button onClick={() => setDoc(null)}>{lt("close")}</Button>
+                  <Button onClick={() => window.print()}>{lt("print")}</Button>
+                </>
+              )}
+            </div>
+            {action.messages}
+            {doc ? (
+              <>
+                <DocumentPreview document={doc} />
+                <DocumentActions document={doc} session={session} />
+              </>
+            ) : (
+              <>
+                <section className="px-card lx-card">
+                  <h2>{data.subscription?.agreement?.planName??data.subscription?.plan.name ?? lt("plan")}</h2>
+                  <p>
+                    {lt("status")}:{" "}
+                    {statusText(data.subscription?.status ?? "—")}
+                  </p>
+                  <p>
+                    {lt("expiry")}:{" "}
+                    {data.subscription?.endsAt?.slice(0, 10) ?? "—"}
+                  </p>
+                  {data.upcomingExpiry && (
+                    <p role="status" className="lx-notice">
+                      {data.subscription?.endsAt &&
+                      new Date(data.subscription.endsAt) <= new Date()
+                        ? lt("expired")
+                        : lt("upcoming")}
+                    </p>
+                  )}
+                  {[
+                    "EXPIRED",
+                    "AWAITING_PAYMENT",
+                    "PENDING_VERIFICATION",
+                    "SUSPENDED",
+                    "CANCELLED",
+                  ].includes(data.subscription?.status) && (
+                    <p role="status">{lt("readonly")}</p>
+                  )}
+                </section>
+                <section className="px-card lx-card">
+                  <SubscriptionSummary data={data} session={session}/>
+                  <h2>{lt("instructions")}</h2>
+                  <p>
+                    {data.issuer.company} · {data.issuer.phone} ·{" "}
+                    {data.issuer.email}
+                  </p>
+                  {["orangeMoney", "bank", "cash"].map((key) => (
+                    <div key={key}>
+                      <h3>{lt(key)}</h3>
+                      <p className="lx-pre">
+                        {data.instructions[key] || lt("noInstructions")}
+                      </p>
+                    </div>
+                  ))}
+                </section>
+                <section className="px-card lx-card">
+                  <h2>{lt("subscriptionInvoice")}</h2>
+                  <p>{lt("latest")}</p>
+                  <div className="lx-records">
+                    {data.invoices.map((invoice) => (
+                      <div className="lx-record" key={invoice.id}>
+                        <b>{invoice.number}</b>
+                        <span>
+                          {formatMoney(invoice.amount, invoice.currency)} ·{" "}
+                          {statusText(invoice.status)}
+                        </span>
+                        <Button
+                          onClick={() =>
+                            preview(`/billing/invoices/${invoice.id}/document`)
+                          }
+                        >
+                          {lt("preview")}
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+                {has(session, "billing.submit") &&
+                  data.invoices.some((i) => i.status === "OPEN") && (
+                    <form
+                      className="px-card lx-card"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        action.run(async () => {
+                          const { invoiceId, ...body } = form;
+                          const result = await post(
+                            `/billing/invoices/${invoiceId}/payments`,
+                            body,
+                          );
+                          setPayment(result);
+                          setForm((f) => ({
+                            ...f,
+                            requestId: crypto.randomUUID(),
+                            amount: "",
+                            reference: "",
+                          }));
+                          resource.reload();
+                        }, lt("pending"));
+                      }}
+                    >
+                      <h2>{lt("submitPayment")}</h2>
+                      <p>{lt("manual")}</p>
+                      <div className="px-grid-2">
+                        <Select
+                          name="subscriptionInvoice"
+                          value={form.invoiceId}
+                          onChange={(v) => change("invoiceId", v)}
+                          options={data.invoices
+                            .filter((i) => i.status === "OPEN")
+                            .map((i) => ({
+                              value: i.id,
+                              label: `${i.number} · ${formatMoney(i.amount, i.currency)}`,
+                            }))}
+                        />
+                        <Select
+                          name="method"
+                          value={form.method}
+                          onChange={(v) => change("method", v)}
+                          options={[
+                            { value: "ORANGE_MONEY", label: lt("orangeMoney") },
+                            { value: "BANK", label: lt("bank") },
+                          ]}
+                        />
+                        <Input
+                          name="amount"
+                          value={form.amount}
+                          onChange={(v) => change("amount", v)}
+                          inputMode="decimal"
+                        />
+                        <Input
+                          name="reference"
+                          value={form.reference}
+                          onChange={(v) => change("reference", v)}
+                          maxLength={120}
+                        />
+                      </div>
+                      <button
+                        className="px-btn px-btn-primary"
+                        disabled={action.busy}
+                      >
+                        {lt("submitPayment")}
+                      </button>
+                    </form>
+                  )}
+                {payment && (
+                  <p role="status">
+                    {lt("pending")} · {payment.reference}
+                  </p>
+                )}
+                <section className="px-card lx-card">
+                  <h2>{lt("payments")}</h2>
+                  <p>{lt("manual")}</p>
+                  {data.payments.length === 0 && <p>{lt("empty")}</p>}
+                  {data.payments.map((p) => (
+                    <div className="lx-record" key={p.id}>
+                      <b>
+                        {formatMoney(p.amount, p.currency)} · {p.reference}
+                      </b>
+                      <span>
+                        {statusText(p.status)} · {p.method}
+                      </span>
+                      <div className="lx-tabs">
+                        {p.evidence.map((ev) => (
+                          <Button
+                            key={ev.id}
+                            disabled={action.busy}
+                            onClick={() =>
+                              action.run(() =>
+                                downloadEvidence(
+                                  `/billing/evidence/${ev.id}`,
+                                  ev.id,
+                                ),
+                              )
+                            }
+                          >
+                            {lt("download")} {ev.mimeType}
+                          </Button>
+                        ))}
+                        {(p.receiptNumber || p.collectionReceiptNumber) && (
+                          <Button
+                            onClick={() =>
+                              preview(`/billing/payments/${p.id}/receipt`)
+                            }
+                          >
+                            {lt("receipt")}
+                          </Button>
+                        )}
+                      </div>
+                      {p.status === "PENDING" &&
+                        p.method !== "CASH" &&
+                        has(session, "billing.submit") && (
+                          <form
+                            className="lx-upload"
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              action.run(async () => {
+                                if (!file || file.size > 512000)
+                                  throw new Error(lt("evidence"));
+                                await api(
+                                  `/billing/payments/${p.id}/evidence`,
+                                  {
+                                    method: "POST",
+                                    rawBody: file,
+                                    contentType: file.type,
+                                  },
+                                );
+                                setFile(null);
+                                resource.reload();
+                              }, lt("evidenceSaved"));
+                            }}
+                          >
+                            <Field label={lt("evidence")} required>
+                              {(props) => (
+                                <input
+                                  {...props}
+                                  type="file"
+                                  required
+                                  accept="application/pdf,image/png,image/jpeg"
+                                  onChange={(e) =>
+                                    setFile(e.target.files?.[0] ?? null)
+                                  }
+                                />
+                              )}
+                            </Field>
+                            <button
+                              className="px-btn px-btn-secondary"
+                              disabled={action.busy}
+                            >
+                              {lt("upload")}
+                            </button>
+                          </form>
+                        )}
+                    </div>
+                  ))}
+                </section>
+              </>
+            )}
+          </>
+        )}
+      </StateView>
+    </>
+  );
+}

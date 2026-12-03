@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowRight,
   BriefcaseBusiness,
@@ -16,6 +16,8 @@ import { t } from './i18n.js';
 import { Brand } from './brand.jsx';
 import { LanguageSwitch } from './auth-screens.jsx';
 import './landing.css';
+import {gt} from './guinea-i18n.js';
+import {CommercialOffers,InquiryForm} from './commercial-acquisition.jsx';
 
 // Only modules the pilot actually ships (see PilotApp NAV and dashboard.pilotNote).
 const MODULES = [
@@ -42,8 +44,12 @@ function scrollToSection(id) {
 }
 
 export default function Landing() {
+  const [selection,setSelection]=useState({kind:'DEMO',plan:'professional'});
+  const [formKey,setFormKey]=useState(0);
+  const request=(kind,plan='professional')=>{setSelection({kind,plan});setFormKey(v=>v+1);scrollToSection('px-lp-contact');};
   useEffect(() => {
-    document.title = t('landing.documentTitle');
+    document.title = gt('title');
+    document.querySelector('meta[name="description"]')?.setAttribute('content',gt('intro'));
   });
   return (
     <div className="px-lp">
@@ -78,17 +84,17 @@ export default function Landing() {
             <div className="px-lp-hero-copy">
               <p className="px-lp-kicker">{t('landing.kicker')}</p>
               <h1 id="px-lp-title">
-                <span>{t('landing.headline1')}</span>
-                <span className="px-lp-accent">{t('landing.headline2')}</span>
+                <span>{gt('title')}</span>
+                <span className="px-lp-accent">{gt('tagline')}</span>
               </h1>
               <span className="px-lp-rule" aria-hidden="true" />
-              <p className="px-lp-lead">{t('landing.lead')}</p>
+              <p className="px-lp-lead">{gt('intro')}</p>
               <div className="px-lp-ctas">
-                <a className="px-btn px-btn-bright px-btn-lg" href="/login">
-                  {t('landing.login')} <ArrowRight aria-hidden="true" />
-                </a>
-                <button type="button" className="px-btn px-btn-outline-light px-btn-lg" onClick={() => scrollToSection('px-lp-modules')}>
-                  {t('landing.explore')}
+                <button className="px-btn px-btn-bright px-btn-lg" onClick={()=>request('DEMO')}>
+                  {gt('demo')} <ArrowRight aria-hidden="true" />
+                </button>
+                <button type="button" className="px-btn px-btn-outline-light px-btn-lg" onClick={() => request('QUOTE')}>
+                  {gt('quote')}
                 </button>
               </div>
               <ul className="px-lp-points">
@@ -121,10 +127,14 @@ export default function Landing() {
                 </li>
               ))}
             </ul>
-            <p className="px-lp-note">{t('landing.modules.note')}</p>
+            <p className="px-lp-note">{gt('restricted')}</p>
           </div>
         </section>
 
+        <CommercialOffers onRequest={request}/>
+        <section className="px-lp-section"><div className="px-lp-wrap"><h2>{gt('categories')}</h2><div className="gx-categories">{['commercial','financial','stock','customers','staff','projects','operations','performance'].map(k=><article key={k}><h3>{gt(k)}</h3><p>{gt(['staff','operations'].includes(k)?'plannedLabel':'available')}</p></article>)}</div></div></section>
+        <section id="px-lp-contact" className="px-lp-section" tabIndex={-1}><div className="px-lp-wrap"><h2>{gt('formTitle')}</h2><InquiryForm key={formKey} selection={selection}/></div></section>
+        <section className="px-lp-section"><div className="px-lp-wrap"><h2>{gt('local')}</h2><p>{gt('gn')}</p><p>{gt('usa')}</p></div></section>
         <section id="px-lp-security" className="px-lp-section px-lp-security" tabIndex={-1} aria-labelledby="px-lp-security-title">
           <div className="px-lp-wrap">
             <div className="px-lp-section-head">
@@ -147,9 +157,7 @@ export default function Landing() {
                 <h2>{t('landing.cta.title')}</h2>
                 <p>{t('landing.cta.body')}</p>
               </div>
-              <a className="px-btn px-btn-bright px-btn-lg" href="/login">
-                {t('landing.login')} <ArrowRight aria-hidden="true" />
-              </a>
+              <button className="px-btn px-btn-bright px-btn-lg" onClick={()=>request('DEMO')}>{gt('contactTeam')} <ArrowRight aria-hidden="true" /></button>
             </div>
           </div>
         </section>

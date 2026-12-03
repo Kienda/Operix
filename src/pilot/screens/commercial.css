@@ -154,11 +154,11 @@
   }
 }
 @media print {
-  body * {
+  body:has(.cx-document) * {
     visibility: hidden;
   }
-  .cx-document,
-  .cx-document * {
+  body:has(.cx-document) .cx-document,
+  body:has(.cx-document) .cx-document * {
     visibility: visible;
   }
   .cx-document {

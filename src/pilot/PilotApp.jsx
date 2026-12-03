@@ -1,4 +1,4 @@
-import React, { Suspense, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useState } from "react";
 import {
   BriefcaseBusiness,
   FileText,
@@ -10,35 +10,97 @@ import {
   UserCog,
   Users,
   X,
-} from 'lucide-react';
-import { auth, session as store } from './api.js';
-import { navigate, useRoute, migrateLegacyLinks } from './router.js';
-import { onLanguage, t } from './i18n.js';
-import { ToastProvider } from './ui.jsx';
-import { AcceptInvite, ForgotPassword, LanguageSwitch, ResetPassword, SignIn } from './auth-screens.jsx';
-import { Brand } from './brand.jsx';
-import Landing from './landing.jsx';
-import Dashboard from './screens/dashboard.jsx';
-import { CustomerDetail, CustomerList } from './screens/customers.jsx';
-import { QuotationDetail, QuotationEditor, QuotationList } from './screens/quotations.jsx';
-import { ProjectDetail, ProjectEditor, ProjectList } from './screens/projects.jsx';
-import TaskList from './screens/tasks.jsx';
-import Team from './screens/team.jsx';
-import Account from './screens/account.jsx';
-import Commercial from './screens/commercial.jsx';
+} from "lucide-react";
+import { auth, session as store } from "./api.js";
+import { navigate, useRoute, migrateLegacyLinks } from "./router.js";
+import { onLanguage, t } from "./i18n.js";
+import { ToastProvider } from "./ui.jsx";
+import {
+  AcceptInvite,
+  ForgotPassword,
+  LanguageSwitch,
+  ResetPassword,
+  SignIn,
+} from "./auth-screens.jsx";
+import { Brand } from "./brand.jsx";
+import Landing from "./landing.jsx";
+import Dashboard from "./screens/dashboard.jsx";
+import { CustomerDetail, CustomerList } from "./screens/customers.jsx";
+import {
+  QuotationDetail,
+  QuotationEditor,
+  QuotationList,
+} from "./screens/quotations.jsx";
+import {
+  ProjectDetail,
+  ProjectEditor,
+  ProjectList,
+} from "./screens/projects.jsx";
+import TaskList from "./screens/tasks.jsx";
+import Team from "./screens/team.jsx";
+import Account from "./screens/account.jsx";
+import Commercial from "./screens/commercial.jsx";
+const Platform = React.lazy(() => import("./screens/platform.jsx"));
+const Subscription = React.lazy(() => import("./screens/subscription.jsx"));
+const Inventory = React.lazy(() => import("./screens/inventory.jsx"));
+const SharedDocument = React.lazy(() => import("./screens/document-tools.jsx"));
 
 migrateLegacyLinks();
 
-export const can = (s, ...permissions) => permissions.some((p) => s?.permissions?.includes(p));
+export const can = (s, ...permissions) =>
+  permissions.some((p) => s?.permissions?.includes(p));
 
 const NAV = [
-  { path: '/dashboard', label: 'nav.dashboard', icon: LayoutDashboard },
-  { path: '/customers', label: 'nav.customers', icon: Users, permission: 'customers.view' },
-  { path: '/quotations', label: 'nav.quotations', icon: FileText, permission: 'quotations.view' },
-  { path: '/commercial', label: 'nav.commercial', icon: FileText, permission: 'invoices.view' },
-  { path: '/projects', label: 'nav.projects', icon: BriefcaseBusiness, permission: 'projects.view' },
-  { path: '/tasks', label: 'nav.tasks', icon: ListTodo, permission: 'tasks.view' },
-  { path: '/team', label: 'nav.team', icon: UserCog, permission: 'users.manage' },
+  { path: "/dashboard", label: "nav.dashboard", icon: LayoutDashboard },
+  {
+    path: "/customers",
+    label: "nav.customers",
+    icon: Users,
+    permission: "customers.view",
+  },
+  {
+    path: "/quotations",
+    label: "nav.quotations",
+    icon: FileText,
+    permission: "quotations.view",
+  },
+  {
+    path: "/commercial",
+    label: "nav.commercial",
+    icon: FileText,
+    permission: "invoices.view",
+  },
+  {
+    path: "/projects",
+    label: "nav.projects",
+    icon: BriefcaseBusiness,
+    permission: "projects.view",
+  },
+  {
+    path: "/tasks",
+    label: "nav.tasks",
+    icon: ListTodo,
+    permission: "tasks.view",
+  },
+  {
+    path: "/team",
+    label: "nav.team",
+    icon: UserCog,
+    permission: "users.manage",
+  },
+  {
+    path: "/billing",
+    label: "nav.billing",
+    icon: FileText,
+    permission: "billing.view",
+  },
+  {
+    path: "/inventory",
+    label: "nav.inventory",
+    icon: BriefcaseBusiness,
+    permission: "inventory.view",
+  },
+  { path: "/platform", label: "nav.platform", icon: Settings2, platform: true },
 ];
 
 function useSession() {
@@ -52,7 +114,13 @@ export default function PilotApp() {
   useEffect(() => onLanguage(() => setLanguageTick((n) => n + 1)), []);
   return (
     <ToastProvider>
-      <Suspense fallback={<div className="px-boot" role="status">{t('common.loading')}</div>}>
+      <Suspense
+        fallback={
+          <div className="px-boot" role="status">
+            {t("common.loading")}
+          </div>
+        }
+      >
         <Router />
       </Suspense>
     </ToastProvider>
@@ -63,6 +131,33 @@ function Router() {
   const route = useRoute();
   const current = useSession();
   const [verified, setVerified] = useState(false);
+  useEffect(() => {
+    if (!current?.accessToken) return;
+    let live = true,
+      latest = 0;
+    const refresh = () => {
+      const version = ++latest;
+      auth
+        .me()
+        .then((profile) => {
+          if (
+            live &&
+            version === latest &&
+            store.get()?.organization?.id === current.organization.id &&
+            store.get()?.user?.id === current.user.id
+          )
+            store.set({ ...store.get(), ...profile });
+        })
+        .catch(() => {});
+    };
+    window.addEventListener("focus", refresh);
+    window.addEventListener("operix:permissions-stale", refresh);
+    return () => {
+      live = false;
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("operix:permissions-stale", refresh);
+    };
+  }, [current?.organization?.id, current?.user?.id, !!current?.accessToken]);
 
   // Re-read the authoritative profile (permissions, branches, MFA policy) on load.
   useEffect(() => {
@@ -83,61 +178,92 @@ function Router() {
       live = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [current?.accessToken ? current.organization?.id + current.user?.id : null]);
+  }, [
+    current?.accessToken ? current.organization?.id + current.user?.id : null,
+  ]);
 
   const [first] = route.segments;
-  if (first === 'accept-invite') return <AcceptInvite token={route.query.token} />;
-  if (first === 'reset-password') return <ResetPassword token={route.query.token} />;
+  if (first === "shared-document" && route.query.access === "link")
+    return (
+      <main className="px-content">
+        <SharedDocument token={route.query.token} external />
+      </main>
+    );
+  if (first === "shared-document" && !current?.accessToken)
+    return (
+      <SignIn
+        redirectTo={`/shared-document?${new URLSearchParams(route.query)}`}
+      />
+    );
+  if (first === "accept-invite")
+    return <AcceptInvite token={route.query.token} />;
+  if (first === "reset-password")
+    return <ResetPassword token={route.query.token} />;
   if (!current?.accessToken) {
     // Public landing only at the bare root; every other route (including deep
     // links to app screens) asks to sign in.
     if (!first) return <Landing />;
-    if (first === 'forgot-password') return <ForgotPassword />;
-    if (first !== 'login') return <LoginRedirect />;
-    const notice = { reset: t('auth.resetDone'), invited: t('auth.inviteDone') }[route.query.notice];
+    if (first === "forgot-password") return <ForgotPassword />;
+    if (first !== "login") return <LoginRedirect />;
+    const notice = {
+      reset: t("auth.resetDone"),
+      invited: t("auth.inviteDone"),
+    }[route.query.notice];
     return <SignIn notice={notice} />;
   }
   if (!verified)
     return (
       <div className="px-boot" role="status">
         <Brand light />
-        <span>{t('common.verifyingSession')}</span>
+        <span>{t("common.verifyingSession")}</span>
       </div>
     );
-  if (first === 'login' || first === 'forgot-password') return <DashboardRedirect />;
+  if (first === "login" || first === "forgot-password")
+    return <DashboardRedirect />;
   return <Shell session={current} route={route} />;
 }
 
 function LoginRedirect() {
-  useEffect(() => navigate('/login', { replace: true }), []);
+  useEffect(() => navigate("/login", { replace: true }), []);
   return null;
 }
 
 function DashboardRedirect() {
-  useEffect(() => navigate('/dashboard', { replace: true }), []);
+  useEffect(() => navigate("/dashboard", { replace: true }), []);
   return null;
 }
 
 function Shell({ session, route }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [switching, setSwitching] = useState(false);
-  const [roleError, setRoleError] = useState('');
+  const [roleError, setRoleError] = useState("");
   const switchRole = async (roleId) => {
     setSwitching(true);
-    setRoleError('');
+    setRoleError("");
     try {
       const profile = await auth.switchRole(roleId);
       store.set({ ...store.get(), ...profile });
-      navigate('/dashboard', { replace: true });
-    } catch (err) { setRoleError(err.message); }
-    finally { setSwitching(false); }
+      navigate("/dashboard", { replace: true });
+    } catch (err) {
+      setRoleError(err.message);
+    } finally {
+      setSwitching(false);
+    }
   };
-  const nav = useMemo(() => NAV.filter((item) => !item.permission || can(session, item.permission)), [session.permissions]);
+  const nav = useMemo(
+    () =>
+      NAV.filter((item) =>
+        item.platform
+          ? session.permissions.some((p) => p.startsWith("platform."))
+          : !item.permission || can(session, item.permission),
+      ),
+    [session.permissions],
+  );
   const [first, second] = route.segments;
   const mfaGate = session.mfaEnrollmentRequired;
   useEffect(() => setMenuOpen(false), [route.path]);
   useEffect(() => {
-    document.title = `${t(nav.find((n) => `/${first ?? ''}` === n.path)?.label ?? 'nav.account')} · Operix`;
+    document.title = `${t(nav.find((n) => `/${first ?? ""}` === n.path)?.label ?? "nav.account")} · Operix`;
   });
 
   const signOut = async () => {
@@ -147,81 +273,131 @@ function Shell({ session, route }) {
       /* the local session is cleared regardless */
     }
     store.set(null);
-    navigate('/login', { replace: true });
+    navigate("/login", { replace: true });
   };
 
   let screen;
-  if (mfaGate || first === 'account') screen = <Account session={session} required={mfaGate} onSignOut={signOut} />;
-  else if (first === 'dashboard') screen = <Dashboard session={session} />;
-  else if (first === 'customers' && can(session, 'customers.view'))
-    screen = second ? <CustomerDetail id={second} session={session} /> : <CustomerList session={session} query={route.query} />;
-  else if (first === 'commercial' && can(session, 'invoices.view', 'documents.view')) screen = <Commercial session={session} />;
-  else if (first === 'quotations' && can(session, 'quotations.view'))
+  if (mfaGate || first === "account")
+    screen = (
+      <Account session={session} required={mfaGate} onSignOut={signOut} />
+    );
+  else if (first === "dashboard") screen = <Dashboard session={session} />;
+  else if (first === "customers" && can(session, "customers.view"))
+    screen = second ? (
+      <CustomerDetail id={second} session={session} />
+    ) : (
+      <CustomerList session={session} query={route.query} />
+    );
+  else if (
+    first === "commercial" &&
+    can(session, "invoices.view", "documents.view")
+  )
+    screen = <Commercial session={session} />;
+  else if (first === "billing" && can(session, "billing.view"))
+    screen = <Subscription session={session} />;
+  else if (first === "inventory" && can(session, "inventory.view"))
+    screen = <Inventory session={session} />;
+  else if (
+    first === "platform" &&
+    session.permissions.some((p) => p.startsWith("platform."))
+  )
+    screen = <Platform session={session} />;
+  else if (first === "shared-document" && can(session, "documents.view"))
+    screen = <SharedDocument token={route.query.token} />;
+  else if (first === "quotations" && can(session, "quotations.view"))
     screen =
-      second === 'new' ? (
+      second === "new" ? (
         <QuotationEditor session={session} query={route.query} />
-      ) : route.segments[2] === 'edit' ? (
+      ) : route.segments[2] === "edit" ? (
         <QuotationEditor session={session} id={second} />
       ) : second ? (
         <QuotationDetail id={second} session={session} />
       ) : (
         <QuotationList session={session} query={route.query} />
       );
-  else if (first === 'projects' && can(session, 'projects.view'))
+  else if (first === "projects" && can(session, "projects.view"))
     screen =
-      second === 'new' ? (
+      second === "new" ? (
         <ProjectEditor session={session} query={route.query} />
-      ) : route.segments[2] === 'edit' ? (
+      ) : route.segments[2] === "edit" ? (
         <ProjectEditor session={session} id={second} />
       ) : second ? (
         <ProjectDetail id={second} session={session} />
       ) : (
         <ProjectList session={session} query={route.query} />
       );
-  else if (first === 'tasks' && can(session, 'tasks.view')) screen = <TaskList session={session} query={route.query} />;
-  else if (first === 'team' && can(session, 'users.manage')) screen = <Team session={session} />;
+  else if (first === "tasks" && can(session, "tasks.view"))
+    screen = <TaskList session={session} query={route.query} />;
+  else if (first === "team" && can(session, "users.manage"))
+    screen = <Team session={session} />;
   else
     screen = (
       <div className="px-state">
-        <b>{t('common.notFound')}</b>
+        <b>{t("common.notFound")}</b>
         <a className="px-btn px-btn-secondary" href="/dashboard">
-          {t('nav.dashboard')}
+          {t("nav.dashboard")}
         </a>
       </div>
     );
 
-  const initials = `${session.user.firstName?.[0] ?? ''}${session.user.lastName?.[0] ?? ''}`.toUpperCase();
+  const initials =
+    `${session.user.firstName?.[0] ?? ""}${session.user.lastName?.[0] ?? ""}`.toUpperCase();
   return (
     <div className="px-shell">
-      <a className="px-skip" href="#px-main" onClick={(e) => { e.preventDefault(); document.getElementById('px-main')?.focus(); }}>
-        {t('common.skipToContent')}
+      <a
+        className="px-skip"
+        href="#px-main"
+        onClick={(e) => {
+          e.preventDefault();
+          document.getElementById("px-main")?.focus();
+        }}
+      >
+        {t("common.skipToContent")}
       </a>
-      <aside className={`px-sidebar ${menuOpen ? 'open' : ''}`}>
+      <aside className={`px-sidebar ${menuOpen ? "open" : ""}`}>
         <div className="px-sidebar-top">
           <Brand light />
-          <button type="button" className="px-icon-btn px-close-menu" onClick={() => setMenuOpen(false)} aria-label={t('common.closeMenu')}>
+          <button
+            type="button"
+            className="px-icon-btn px-close-menu"
+            onClick={() => setMenuOpen(false)}
+            aria-label={t("common.closeMenu")}
+          >
             <X aria-hidden="true" />
           </button>
         </div>
         <div className="px-workspace">
-          <small>{t('nav.workspace')}</small>
+          <small>{t("nav.workspace")}</small>
           <b>{session.organization.name}</b>
-          <span>{session.branches?.length ? session.branches.map((b) => b.name).join(' · ') : ''}</span>
+          <span>
+            {session.branches?.length
+              ? session.branches.map((b) => b.name).join(" · ")
+              : ""}
+          </span>
         </div>
-        <nav aria-label={t('nav.primary')}>
+        <nav aria-label={t("nav.primary")}>
           {!mfaGate &&
             nav.map(({ path, label, icon: Icon }) => {
               const active = `/${first}` === path;
               return (
-                <a key={path} href={path} className={active ? 'active' : ''} aria-current={active ? 'page' : undefined}>
+                <a
+                  key={path}
+                  href={path}
+                  className={active ? "active" : ""}
+                  aria-current={active ? "page" : undefined}
+                >
                   <Icon aria-hidden="true" />
                   <span>{t(label)}</span>
                 </a>
               );
             })}
-          <a href="/account" className={first === 'account' || mfaGate ? 'active' : ''} aria-current={first === 'account' ? 'page' : undefined}>
+          <a
+            href="/account"
+            className={first === "account" || mfaGate ? "active" : ""}
+            aria-current={first === "account" ? "page" : undefined}
+          >
             <Settings2 aria-hidden="true" />
-            <span>{t('nav.account')}</span>
+            <span>{t("nav.account")}</span>
           </a>
         </nav>
         <div className="px-profile">
@@ -232,40 +408,97 @@ function Shell({ session, route }) {
             <b>
               {session.user.firstName} {session.user.lastName}
             </b>
-            <span>{session.role?.name ?? t('common.noRole')}</span>
+            <span>{session.role?.name ?? t("common.noRole")}</span>
           </div>
-          <button type="button" className="px-icon-btn" onClick={signOut} aria-label={t('nav.signOut')} title={t('nav.signOut')}>
+          <button
+            type="button"
+            className="px-icon-btn"
+            onClick={signOut}
+            aria-label={t("nav.signOut")}
+            title={t("nav.signOut")}
+          >
             <LogOut aria-hidden="true" />
           </button>
         </div>
       </aside>
-      {menuOpen && <div className="px-scrim" onClick={() => setMenuOpen(false)} aria-hidden="true" />}
+      {menuOpen && (
+        <div
+          className="px-scrim"
+          onClick={() => setMenuOpen(false)}
+          aria-hidden="true"
+        />
+      )}
       <div className="px-main-wrap">
         <header className="px-topbar">
-          <button type="button" className="px-icon-btn px-menu-btn" onClick={() => setMenuOpen(true)} aria-label={t('common.openMenu')}>
+          <button
+            type="button"
+            className="px-icon-btn px-menu-btn"
+            onClick={() => setMenuOpen(true)}
+            aria-label={t("common.openMenu")}
+          >
             <Menu aria-hidden="true" />
           </button>
           <div className="px-topbar-brand">
             <Brand />
           </div>
-          <span className="px-pilot-tag">{t('nav.pilot')}</span>
+          <span className="px-pilot-tag">{t("nav.pilot")}</span>
           <details className="px-role-menu">
-            <summary>{session.user.firstName} {session.user.lastName} / {session.role?.name}</summary>
+            <summary>
+              {session.user.firstName} {session.user.lastName} /{" "}
+              {session.role?.name}
+            </summary>
             <div className="px-role-panel">
-            <b>{session.user.firstName} {session.user.lastName}</b>
-            <label>{t('nav.activeRole')}
-              <select aria-label={t('nav.activeRole')} value={session.role?.id ?? ''} disabled={switching}
-                onChange={(e) => switchRole(e.target.value)}>
-                {(session.roles ?? [session.role].filter(Boolean)).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
-              </select>
-            </label>
-            <p>{t('team.branches')}: {session.branchIds?.length ? session.branches?.map((b) => b.name).join(', ') : t('team.allBranches')}</p>
-            {roleError && <p role="alert">{roleError}</p>}
+              <b>
+                {session.user.firstName} {session.user.lastName}
+              </b>
+              <label>
+                {t("nav.activeRole")}
+                <select
+                  aria-label={t("nav.activeRole")}
+                  value={session.role?.id ?? ""}
+                  disabled={switching}
+                  onChange={(e) => switchRole(e.target.value)}
+                >
+                  {(session.roles ?? [session.role].filter(Boolean)).map(
+                    (r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.name}
+                      </option>
+                    ),
+                  )}
+                </select>
+              </label>
+              <p>
+                {t("team.branches")}:{" "}
+                {session.branchIds?.length
+                  ? session.branches?.map((b) => b.name).join(", ")
+                  : t("team.allBranches")}
+              </p>
+              {roleError && <p role="alert">{roleError}</p>}
             </div>
           </details>
           <LanguageSwitch />
         </header>
         <main id="px-main" tabIndex={-1} className="px-content">
+          {session.subscriptionNotice &&
+            (session.subscriptionNotice.readOnly ||
+              session.subscriptionNotice.upcoming) && (
+              <aside className="px-alert" role="status">
+                <span>
+                  {t(
+                    session.subscriptionNotice.readOnly
+                      ? "billing.readOnlyNotice"
+                      : "billing.expiryNotice",
+                    {
+                      date: new Date(
+                        session.subscriptionNotice.endsAt,
+                      ).toLocaleDateString(),
+                    },
+                  )}
+                </span>
+                <a href="/billing">{t("nav.billing")}</a>
+              </aside>
+            )}
           <React.Fragment key={session.role?.id}>{screen}</React.Fragment>
         </main>
       </div>
