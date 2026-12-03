@@ -179,6 +179,11 @@ jobs:
           checksum=$(sha256sum release.tar.gz | cut -d' ' -f1)
           aws s3 cp release.tar.gz "s3://$BUCKET/operix/releases/$release.tar.gz" --sse AES256 --only-show-errors
           printf 'release=%s\nchecksum=%s\n' "$release" "$checksum" >> "$GITHUB_OUTPUT"
+          {
+            printf '### Published release `%s`\n\nBundle `s3://%s/operix/releases/%s.tar.gz` (sha256 `%s`)\n\n' "$release" "$BUCKET" "$release" "$checksum"
+            printf '| Image | Immutable reference |\n| --- | --- |\n'
+            jq -r '.images | to_entries[] | "| \(.key) | `\(.value)` |"' deploy/images.json
+          } >> "$GITHUB_STEP_SUMMARY"
 
   staging:
     needs: publish
@@ -216,3 +221,58 @@ jobs:
           done
           echo 'SSM wait timed out; inspect command state before retrying. No cancellation or host changes were sent.'
           exit 1
+      - name: Record the deployed release
+        if: ${{ !cancelled() }}
+        env:
+          RELEASE: ${{ needs.publish.outputs.release }}
+        run: printf '### Staging release\n\nRequested `%s` (commit `%s`). Check `current/release.json` on the host to confirm.\n' "$RELEASE" "${RELEASE%%-*}" >> "$GITHUB_STEP_SUMMARY"
+
+  # Read-only: explains on the run page why publish/staging ran or were skipped.
+  # It holds no credentials and changes nothing; the gates above stay authoritative.
+  release-status:
+    needs: [verify, security, images, publish, staging]
+    if: always() && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Explain release eligibility
+        env:
+          REF: ${{ github.ref }}
+          EVENT: ${{ github.event_name }}
+          VERIFY: ${{ needs.verify.result }}
+          SECURITY: ${{ needs.security.result }}
+          IMAGES: ${{ needs.images.result }}
+          PUBLISH: ${{ needs.publish.result }}
+          STAGING: ${{ needs.staging.result }}
+          RELEASE: ${{ needs.publish.outputs.release }}
+          AWS_ENABLED: ${{ vars.OPERIX_AWS_ENABLED }}
+          PUBLICATION_APPROVED: ${{ vars.OPERIX_SUPPORT_PUBLICATION_APPROVED }}
+          STAGING_ENABLED: ${{ vars.OPERIX_STAGING_DEPLOY_ENABLED }}
+        run: |
+          set -euo pipefail
+          blockers=()
+          gate() { if [[ $2 == "$3" ]]; then echo "| $1 | \`${2:-unset}\` | pass |"; else echo "| $1 | \`${2:-unset}\` | BLOCKED: needs \`$3\` |"; blockers+=("$1"); fi; }
+          {
+            echo "## Release status for \`${GITHUB_SHA:0:12}\`"
+            echo
+            echo "| Gate | Value | |"
+            echo "| --- | --- | --- |"
+            gate verify "$VERIFY" success
+            gate security "$SECURITY" success
+            gate images "$IMAGES" success
+            gate "branch (github.ref)" "$REF" refs/heads/main
+            gate "repository variable OPERIX_AWS_ENABLED" "$AWS_ENABLED" true
+            gate "repository variable OPERIX_SUPPORT_PUBLICATION_APPROVED" "$PUBLICATION_APPROVED" true
+            publish_blockers=("${blockers[@]}")
+            gate "repository variable OPERIX_STAGING_DEPLOY_ENABLED" "$STAGING_ENABLED" true
+            echo
+            echo "Event: \`$EVENT\` / publish: **$PUBLISH** / staging: **$STAGING** / release: \`${RELEASE:-none}\`"
+            echo
+            echo "Switches are **repository** variables (Settings > Secrets and variables > Actions > Variables > Repository)."
+            echo "Environment variables are invisible to job-level conditions. See deploy/RELEASE.md."
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [[ $PUBLISH == skipped ]]; then
+            echo "::warning title=Publish skipped::Not satisfied: ${publish_blockers[*]:-unknown}. See the run summary and deploy/RELEASE.md."
+          elif [[ $STAGING == skipped ]]; then
+            echo "::notice title=Published, not deployed::Release $RELEASE is in ECR/S3; staging is disabled (OPERIX_STAGING_DEPLOY_ENABLED)."
+          fi

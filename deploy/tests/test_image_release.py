@@ -160,3 +160,13 @@ class ImageReleaseContracts(unittest.TestCase):
         self.assertIn("vars.OPERIX_SUPPORT_PUBLICATION_APPROVED == 'true'", publish)
         self.assertNotIn("always()", publish)
         self.assertIn("--severity", (ROOT / "deploy/scripts/release-images.py").read_text())
+
+    def test_release_status_explains_skips_without_credentials(self):
+        workflow = (ROOT / ".github/workflows/operix.yml").read_text()
+        status = workflow.split("  release-status:", 1)[1]
+        for name in ("OPERIX_AWS_ENABLED", "OPERIX_SUPPORT_PUBLICATION_APPROVED", "OPERIX_STAGING_DEPLOY_ENABLED"):
+            self.assertIn(f"vars.{name}", status)
+        for forbidden in ("id-token", "configure-aws-credentials", "secrets.", "environment:", "aws "):
+            self.assertNotIn(forbidden, status)
+        self.assertIn("title=Publish skipped", status)
+        self.assertTrue((ROOT / "deploy/RELEASE.md").exists())
