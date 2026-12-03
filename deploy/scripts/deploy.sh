@@ -18,7 +18,10 @@ export RELEASE_SHA="${1:0:40}" IMAGE_TAG="$1" SECRETS_DIR="$RELEASE/runtime"
 source "$RELEASE/deploy/scripts/load-images.sh"
 operix_load_images
 [[ ! -e $BASE/current && ! -L $BASE/current || -f $BASE/support-storage.json ]] || { echo 'Existing release without storage identity requires separate review'; exit 1; }
-python3 "$RELEASE/deploy/scripts/support-storage.py" check "$RELEASE/deploy/images.json" "$BASE/support-storage.json"
+# "refresh" only for an exact root-approved same-contract supporting-image change.
+SUPPORT_CHANGE=$(python3 "$RELEASE/deploy/scripts/support-storage.py" check "$RELEASE/deploy/images.json" "$BASE/support-storage.json")
+[[ $SUPPORT_CHANGE =~ ^(unchanged|refresh)$ ]] || exit 1
+[[ $SUPPORT_CHANGE == unchanged || $2 == deploy ]] || { echo 'Rollback never changes supporting images' >&2; exit 1; }
 compose() {
   local files=(-f "$RELEASE/deploy/compose.yml")
   case $PROXY_MODE in
@@ -42,7 +45,7 @@ rollback_compatible() {
     cmp -s "$PREVIOUS/migrations.sha256" "$RELEASE/migrations.sha256" &&
     cmp -s "$PREVIOUS/runtime/credential-fingerprint" "$RELEASE/runtime/credential-fingerprint" &&
     python3 "$RELEASE/deploy/scripts/image-manifest.py" "$PREVIOUS/deploy/images.json" "$ECR_REGISTRY" "$(basename "$PREVIOUS")" > /dev/null &&
-    python3 "$RELEASE/deploy/scripts/support-storage.py" check "$PREVIOUS/deploy/images.json" "$BASE/support-storage.json"
+    [[ $(python3 "$RELEASE/deploy/scripts/support-storage.py" check "$PREVIOUS/deploy/images.json" "$BASE/support-storage.json") == unchanged ]]
 }
 if [[ $2 == deploy ]]; then
   [[ ! -e $SECRETS_DIR ]] || { echo 'Release already prepared; use a new run attempt'; exit 1; }
@@ -64,6 +67,22 @@ aws ecr get-login-password --region us-east-1 | docker login --username AWS --pa
 compose config --quiet
 compose --profile release pull api web migrate "${EDGE[@]}"
 compose pull postgres redis
+if [[ $2 == deploy && $SUPPORT_CHANGE == refresh ]]; then
+  # Approved same-contract refresh: maintenance, verified backup from the CURRENT
+  # databases, then recreate only postgres/redis on their existing volumes.
+  [[ -n $PREVIOUS ]] || exit 1
+  compose stop web api
+  REFRESH_BACKUP="$BASE/backups/$(date -u +%Y%m%dT%H%M%SZ)-pre-support-refresh-$1.dump"
+  mkdir -p "$BASE/backups"
+  # shellcheck source=deploy/scripts/recovery-common.sh
+  source "$RELEASE/deploy/scripts/recovery-common.sh"
+  operix_create_backup "$REFRESH_BACKUP" "$BACKUP_BUCKET" "operix-staging/$(basename "$REFRESH_BACKUP")" "$IMAGE_TAG" > /dev/null
+  if ! compose up -d --wait --wait-timeout 180 postgres redis; then
+    echo "Supporting-image refresh failed health checks. Operix stays in maintenance; volumes are unchanged in place and the identity marker still names the previous images. Backup: $REFRESH_BACKUP" >&2
+    exit 1
+  fi
+  python3 "$RELEASE/deploy/scripts/support-storage.py" adopt "$RELEASE/deploy/images.json" "$BASE/support-storage.json"
+fi
 if [[ $2 == deploy ]]; then
   # Do not silently recreate infrastructure on an application release.
   compose up -d --no-recreate --wait --wait-timeout 120 postgres redis
@@ -93,7 +112,7 @@ if ! { compose up -d --no-deps --wait --wait-timeout 180 api web &&
     export IMAGE_TAG RELEASE_SHA SECRETS_DIR
     RELEASE="$PREVIOUS"
     operix_load_images
-    python3 "$RELEASE/deploy/scripts/support-storage.py" check "$RELEASE/deploy/images.json" "$BASE/support-storage.json"
+    [[ $(python3 "$RELEASE/deploy/scripts/support-storage.py" check "$RELEASE/deploy/images.json" "$BASE/support-storage.json") == unchanged ]]
     compose up -d --no-deps --wait --wait-timeout 180 api web "${EDGE[@]}"
     echo 'New release failed health checks; previous application images restored.' >&2
   else

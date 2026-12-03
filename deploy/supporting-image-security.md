@@ -88,13 +88,44 @@ using checksum-pinned, signature-verified official APKs. Workstation evidence (a
 Storage contracts are unchanged (`16-alpine-uid70`, `7.4-aof`): same majors, same
 Alpine release lines, same musl libc and UID/GID. These are minor-version changes only.
 
-**Still blocked, intentionally:** `support-images.lock.json` binds the live retained
-ECR digests to the previous build inputs. Those retained images now fail the
-publication rescan. The lock test therefore fails until a reviewer approves one of:
-publishing these refreshed supporting images and adopting them on the live staging
-volumes (a PostgreSQL 16.15 to 16.16 minor update on the same data directory, after a
-verified backup), or keeping the retained images and accepting that publication stays
-blocked. The lock was deliberately not edited to claim the old images match the new inputs.
+Same-volume rehearsal (scratch volume, network none, synthetic data): a data directory
+initialized by official PostgreSQL 16.15 Alpine 3.24 (the live image's base) started under
+the 16.16 candidate with 5,000 Unicode/decimal rows identical by count, sum and content
+hash, a working index lookup, and `amcheck` `bt_index_check(heapallindexed)` passing.
+
+### Adoption path (prepared; nothing runs without the approvals below)
+
+The previous retained-support lock is superseded: its recorded inputs no longer match,
+so `publish --retain-support` refuses (tested). The publish job therefore runs full
+seven-image publication, still gated by `main`, the `operix-images` environment, AWS
+enablement and `OPERIX_SUPPORT_PUBLICATION_APPROVED=true`.
+
+On the host, `support-storage.py` still refuses every supporting-image change, except
+one exact, root-approved refresh with an unchanged storage contract and both volumes
+present. `deploy.sh` then:
+
+1. stops web/api (Operix-only maintenance; Tontin is never touched);
+2. takes a checksum-verified S3 backup from the **current** PostgreSQL;
+3. recreates only postgres/redis on their existing volumes and waits for health;
+4. records the new identity atomically, then consumes the approval (renamed to
+   `support-refresh.applied-<UTC>`), so it cannot be replayed;
+5. continues the normal release (second backup, migrations, health checks).
+
+If step 3 fails, Operix stays in maintenance. The marker still names the old images,
+the volumes are unchanged in place, and the backup path is printed. A rollback never
+changes supporting images. Automatic application rollback requires identical support
+identities, so it is not attempted across a refresh.
+
+Operator steps:
+
+1. Merge after review; confirm the main run's verify/security/images jobs pass.
+2. Enable publication for one run; record the seven ECR digests; disable it again.
+3. On the host, after the release is received, print the exact approval for review:
+   `python3 <release>/deploy/scripts/support-storage.py approval <release>/deploy/images.json /opt/ght/apps/operix/support-storage.json`
+4. If it shows only the expected postgres/redis digests, save it as
+   `/etc/operix/support-refresh.approved` (root:root, 0600) and run the approved deploy.
+5. Afterwards, re-lock `support-images.lock.json` to the new source release/digests
+   and restore `publish --retain-support` for application-only releases.
 
 The distroless `nodejs24-debian13` base for api/worker/migrate separately carries two
 HIGH OpenSSL findings (CVE-2026-107494, CVE-2026-124709) that Debian marks
