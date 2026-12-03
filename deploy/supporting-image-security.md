@@ -131,3 +131,4 @@ The distroless `nodejs24-debian13` base for api/worker/migrate separately carrie
 HIGH OpenSSL findings (CVE-2026-107494, CVE-2026-124709) that Debian marks
 `fix_deferred`, so no fix exists yet. Policy forbids ignoring unfixed findings, so
 the release scan stays red for those three images until Debian or distroless ship a fix.
+**This alone still blocks publication**, because the publish job requires a green images job.
