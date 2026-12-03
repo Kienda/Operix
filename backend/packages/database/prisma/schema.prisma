@@ -108,6 +108,7 @@ model SubscriptionPlan {
   sixMonthPrice Decimal @db.Decimal(18,2)
   twentyFourMonthDiscount Decimal @default(10) @db.Decimal(5,2)
   isActive Boolean @default(true)
+  entitlements Json?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   subscriptions Subscription[]
@@ -376,6 +377,7 @@ model Payment {
   reference String?
   status PaymentStatus @default(PENDING_VERIFICATION)
   proofUrl String?
+  data Json @default("{}")
   receivedAt DateTime
   verifiedBy String? @db.Uuid
   verifiedAt DateTime?

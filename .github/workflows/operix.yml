@@ -74,6 +74,7 @@ jobs:
         run: |
           npx playwright install --with-deps chromium
           npm run test:browser
+          npm run test:browser:commercial
       - name: Deployment contracts and shell syntax
         if: ${{ !cancelled() }}
         run: |

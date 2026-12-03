@@ -6,6 +6,7 @@ const channel = process.env.CI ? undefined : process.env.PW_CHANNEL ?? 'msedge';
 export default defineConfig({
   testDir: 'e2e',
   testMatch: /.*\.spec\.mjs/,
+  testIgnore: ['**/commercial.spec.mjs'],
   globalSetup: './e2e/global-setup.mjs',
   fullyParallel: false,
   workers: 1,

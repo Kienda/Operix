@@ -29,6 +29,7 @@ describe('password reset integration through mocked SMTP', () => {
     invitation: { create: vi.fn(), updateMany: vi.fn() },
     role: { findFirst: vi.fn() },
     organizationUser: { findFirst: vi.fn() },
+    subscription: { findFirst: vi.fn() },
     organization: { findUniqueOrThrow: vi.fn() },
     auditLog: { create: vi.fn() },
     $transaction: vi.fn(),

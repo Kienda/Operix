@@ -1,5 +1,6 @@
 import type { Request } from 'express';
 import type { DataScope, ModuleKey } from '@operix/permissions';
+import type { Entitlements } from '../platform/entitlements';
 export interface AuthContext {
   activeRoleId?: string | null;
   userId: string;
@@ -7,6 +8,7 @@ export interface AuthContext {
   sessionId: string;
   /** Effective exact capabilities, resolved from database state per request. */
   permissions: string[];
+  entitlementPolicy?: Entitlements | null;
   branchIds: string[];
   dataScope: DataScope;
   enabledModules: ModuleKey[];
