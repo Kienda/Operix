@@ -127,8 +127,22 @@ Operator steps:
 5. Afterwards, re-lock `support-images.lock.json` to the new source release/digests
    and restore `publish --retain-support` for application-only releases.
 
-The distroless `nodejs24-debian13` base for api/worker/migrate separately carries two
-HIGH OpenSSL findings (CVE-2026-107494, CVE-2026-124709) that Debian marks
-`fix_deferred`, so no fix exists yet. Policy forbids ignoring unfixed findings, so
-the release scan stays red for those three images until Debian or distroless ship a fix.
-**This alone still blocks publication**, because the publish job requires a green images job.
+### Application runtime (api/worker/migrate)
+
+The distroless `nodejs24-debian13` base carried two HIGH OpenSSL findings
+(CVE-2026-107494, CVE-2026-124709) that Debian marks `fix_deferred`. Policy forbids
+ignoring unfixed findings, and no Debian or distroless fix exists. Chainguard's Node
+image ships OpenSSL 4 without `libssl.so.3`, which Prisma 6's engine requires.
+
+The backend now builds and runs on `node:24-alpine3.24` by digest (same Node 24 major).
+The build stage is also musl, so Prisma engines and argon2 match the runtime. The runtime
+replaces only busybox, busybox-binsh, ssl_client and libcrypto3/libssl3 (3.5.10-r0), using
+the same checksum-pinned, signature-verified, offline, exact-inventory method as the
+supporting images. npm/npx/corepack/yarn are removed, and services still run as
+UID/GID 65532 on read-only filesystems. Unlike distroless, the runtime keeps busybox and
+apk; this is a deliberate trade for a patched OpenSSL.
+
+Workstation evidence (amd64): api/worker/migrate each have 0 HIGH/CRITICAL findings (Trivy
+0.61.1, exit 0, no ignores). On musl the Prisma engine loads and argon2 hashes/verifies.
+`deploy/tests/smoke.py` passes: all migrations, privilege hardening, routing, readiness,
+no seed accounts, append-only audit log, security headers and bootstrap dry run.
