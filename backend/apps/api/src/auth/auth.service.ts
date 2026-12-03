@@ -17,6 +17,7 @@ import { config } from '../platform/config';
 import { actionMail, MailService } from '../platform/mail.service';
 import { logEvent } from '../platform/logger';
 import { assertDelegable, OWNER_ROLE_KEYS } from '../platform/delegation';
+import { assertCapacity } from '../platform/entitlements';
 
 const RESET_TOKEN_TTL_MS = 60 * 60 * 1000;
 const INVITATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -211,11 +212,76 @@ export class AuthService {
     return { success: true };
   }
 
+  async switchRole(ctx: AuthContext, roleId: string) {
+    await serializable(this.db, async (tx) => {
+      const member = await tx.organizationUser.findUniqueOrThrow({
+        where: {
+          organizationId_userId: { organizationId: ctx.organizationId, userId: ctx.userId },
+        },
+        include: { user: true, organization: true, role: true },
+      });
+      const grant =
+        roleId === member.roleId ||
+        (await tx.membershipRole.findFirst({
+          where: { organizationId: ctx.organizationId, membershipId: member.id, roleId },
+        }));
+      if (member.status !== 'ACTIVE' || !grant)
+        throw new ForbiddenException('Role is not assigned');
+      const session = await tx.session.findFirst({
+        where: {
+          id: ctx.sessionId,
+          userId: ctx.userId,
+          organizationId: ctx.organizationId,
+          revokedAt: null,
+          expiresAt: { gt: new Date() },
+        },
+      });
+      if (!session) throw new UnauthorizedException('Session is no longer active');
+      await tx.session.update({ where: { id: session.id }, data: { activeRoleId: roleId } });
+      await resolveAuthorization(tx, member, session.id, {
+        mfaEnabled: member.user.mfaEnabled,
+        organizationSettings: member.organization.settings,
+      });
+      await tx.auditLog.create({
+        data: {
+          organizationId: ctx.organizationId,
+          userId: ctx.userId,
+          action: 'ROLE_SWITCHED',
+          resource: 'session',
+          resourceId: session.id,
+          before: { roleId: session.activeRoleId ?? member.roleId },
+          after: { roleId },
+        },
+      });
+    });
+    const member = await this.db.organizationUser.findUniqueOrThrow({
+      where: { organizationId_userId: { organizationId: ctx.organizationId, userId: ctx.userId } },
+      include: { role: true, user: true, organization: true },
+    });
+    const principal = await resolveAuthorization(this.db, member, ctx.sessionId, {
+      mfaEnabled: member.user.mfaEnabled,
+      organizationSettings: member.organization.settings,
+    });
+    return this.me(principal);
+  }
+
   async me(ctx: AuthContext) {
     const membership = await this.db.organizationUser.findUniqueOrThrow({
       where: { organizationId_userId: { organizationId: ctx.organizationId, userId: ctx.userId } },
       include: { user: true, role: true, organization: true },
     });
+    const grants = await this.db.membershipRole.findMany({
+      where: { membershipId: membership.id, organizationId: ctx.organizationId },
+      include: { role: true },
+    });
+    const roles = [
+      ...new Map(
+        [membership.role, ...grants.map((g) => g.role)]
+          .filter((r) => r !== null)
+          .map((r) => [r!.id, r!]),
+      ).values(),
+    ];
+    const active = roles.find((r) => r.id === (ctx.activeRoleId ?? membership.roleId)) ?? null;
     const branches = await this.db.branch.findMany({
       where: {
         organizationId: ctx.organizationId,
@@ -225,7 +291,11 @@ export class AuthService {
       select: { id: true, name: true, code: true, country: true, currency: true, timezone: true },
       orderBy: { name: 'asc' },
     });
-    return { ...this.profile(membership.user, membership, ctx), branches };
+    return {
+      ...this.profile(membership.user, { ...membership, role: active }, ctx),
+      roles: roles.map((r) => ({ id: r.id, name: r.name, key: r.systemKey })),
+      branches,
+    };
   }
 
   // --------------------------------------------------------------------- MFA
@@ -434,6 +504,7 @@ export class AuthService {
     const branchIds = [...new Set(input.branchIds ?? [])];
     const rawToken = randomBytes(32).toString('base64url');
     const { invitation, organization, role } = await serializable(this.db, async (tx) => {
+      await assertCapacity(tx, organizationId, 'users', email);
       const role = await tx.role.findFirst({ where: { id: input.roleId, organizationId } });
       if (!role) throw new BadRequestException('Role does not belong to this organization');
       await assertDelegable(tx, ctx, role, branchIds);
@@ -536,6 +607,7 @@ export class AuthService {
       if (!role || branchCount !== new Set(invitation.branchIds).size)
         throw new BadRequestException('Invitation has invalid organization references');
       const existing = await tx.user.findUnique({ where: { email: invitation.email } });
+      await assertCapacity(tx, invitation.organizationId, 'users');
       if (existing) {
         // The email link proves mailbox control; the existing password proves account ownership.
         if (!(await argon2.verify(existing.passwordHash, input.password)))

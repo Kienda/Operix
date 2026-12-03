@@ -14,6 +14,7 @@ import { REQUIRED_PERMISSIONS } from './permissions.decorator';
 import type { AuthenticatedRequest, AuthContext } from './request-context';
 import { requirePermissions, resolveAuthorization } from './authorization';
 import { isUUID } from 'class-validator';
+import { subscriptionReadOnly } from '../platform/entitlements';
 
 @Injectable()
 export class AccessGuard implements CanActivate {
@@ -71,9 +72,7 @@ export class AccessGuard implements CanActivate {
         orderBy: { createdAt: 'desc' },
       });
       if (subscription) {
-        const expiredByDate = subscription.endsAt != null && subscription.endsAt <= new Date();
-        const restricted =
-          expiredByDate || ['EXPIRED', 'SUSPENDED', 'CANCELLED'].includes(subscription.status);
+        const restricted = subscriptionReadOnly(subscription);
         if (restricted && !['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
           throw new ForbiddenException('Subscription is restricted; workspace access is read-only');
         }

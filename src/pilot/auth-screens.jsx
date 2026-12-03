@@ -5,6 +5,7 @@ import { navigate } from './router.js';
 import { t, LANGUAGES, getLanguage, setLanguage } from './i18n.js';
 import { Field, FormError, Notice } from './ui.jsx';
 import { Brand, LogoMark } from './brand.jsx';
+import PasswordInput from './password-input.jsx';
 
 export { Brand };
 
@@ -47,8 +48,6 @@ function AuthLayout({ title, subtitle, children }) {
     </div>
   );
 }
-
-const PasswordInput = (props) => <input type="password" autoComplete="current-password" maxLength={256} {...props} />;
 
 export function SignIn({ notice }) {
   const [form, setForm] = useState({ email: '', password: '', mfaCode: '', organizationSlug: '' });
@@ -94,7 +93,7 @@ export function SignIn({ notice }) {
               {(p) => <input {...p} type="email" autoComplete="username" required value={form.email} onChange={update('email')} />}
             </Field>
             <Field label={t('auth.password')} required>
-              {(p) => <PasswordInput {...p} required minLength={8} value={form.password} onChange={update('password')} />}
+              {(p) => <PasswordInput {...p} maxLength={256} required minLength={8} value={form.password} onChange={update('password')} />}
             </Field>
           </>
         )}
@@ -181,10 +180,10 @@ function NewPasswordFields({ value, onChange, confirm, onConfirm }) {
   return (
     <>
       <Field label={t('auth.newPassword')} hint={t('auth.passwordRule')} required>
-        {(p) => <input {...p} type="password" autoComplete="new-password" minLength={12} maxLength={256} required value={value} onChange={(e) => onChange(e.target.value)} />}
+        {(p) => <PasswordInput {...p} autoComplete="new-password" minLength={12} maxLength={256} required value={value} onChange={(e) => onChange(e.target.value)} />}
       </Field>
       <Field label={t('auth.confirmPassword')} error={mismatch ? t('auth.passwordMismatch') : ''} required>
-        {(p) => <input {...p} type="password" autoComplete="new-password" minLength={12} maxLength={256} required value={confirm} onChange={(e) => onConfirm(e.target.value)} />}
+        {(p) => <PasswordInput {...p} autoComplete="new-password" minLength={12} maxLength={256} required value={confirm} onChange={(e) => onConfirm(e.target.value)} />}
       </Field>
     </>
   );
@@ -265,7 +264,7 @@ export function AcceptInvite({ token }) {
         )}
         {existing ? (
           <Field label={t('auth.existingPassword')} required>
-            {(p) => <PasswordInput {...p} required value={form.password} onChange={(e) => update('password')(e.target.value)} />}
+            {(p) => <PasswordInput {...p} maxLength={256} required value={form.password} onChange={(e) => update('password')(e.target.value)} />}
           </Field>
         ) : (
           <NewPasswordFields value={form.password} onChange={update('password')} confirm={form.confirm} onConfirm={update('confirm')} />

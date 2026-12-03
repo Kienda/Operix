@@ -15,6 +15,7 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsDateString,
   IsIn,
   IsOptional,
   IsString,
@@ -42,14 +43,17 @@ class QuotationItemDto {
   /** Decimal string in the quotation currency's precision, ≥ 0. */
   @IsString() @Matches(/^\d{1,14}(\.\d{1,2})?$/) unitPrice!: string;
 }
-class QuotationDto {
+export class QuotationDto {
   @IsUUID() customerId!: string;
   @IsOptional() @IsUUID() branchId?: string;
   @IsString() @MinLength(1) @MaxLength(200) title!: string;
   @IsIn(CURRENCIES) currency!: string;
   /** Percent, e.g. "18" or "7.5". */
   @IsString() @Matches(/^\d{1,3}(\.\d{1,2})?$/) taxRate!: string;
-  @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) validUntil?: string;
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @IsDateString({ strict: true })
+  validUntil?: string;
   @IsOptional() @IsString() @MaxLength(4000) notes?: string;
   @IsArray()
   @ArrayMinSize(1)

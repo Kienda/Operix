@@ -5,6 +5,7 @@ import { auth, session as store } from '../api.js';
 import { t } from '../i18n.js';
 import { DefinitionList, Field, FormError, Notice, PageHeader, useToast } from '../ui.jsx';
 import { LanguageSwitch } from '../auth-screens.jsx';
+import PasswordInput from '../password-input.jsx';
 
 function MfaSetup({ session, onDone }) {
   const [step, setStep] = useState('password');
@@ -50,7 +51,7 @@ function MfaSetup({ session, onDone }) {
       <form className="px-form" onSubmit={start}>
         <p className="px-muted">{t('account.mfaIntro')}</p>
         <Field label={t('auth.password')} required>
-          {(p) => <input {...p} type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />}
+          {(p) => <PasswordInput {...p} autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />}
         </Field>
         {session.user.mfaEnabled && (
           <Field label={t('account.currentCode')} required>
@@ -108,7 +109,7 @@ function MfaDisable({ onDone }) {
   return (
     <form className="px-form" onSubmit={submit}>
       <Field label={t('auth.password')} required>
-        {(p) => <input {...p} type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />}
+        {(p) => <PasswordInput {...p} autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />}
       </Field>
       <Field label={t('account.currentCode')} required>
         {(p) => <input {...p} inputMode="numeric" pattern="\d{6}" maxLength={6} required value={code} onChange={(e) => setCode(e.target.value)} />}

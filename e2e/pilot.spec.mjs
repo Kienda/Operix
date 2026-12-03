@@ -36,7 +36,7 @@ async function acceptInvite(page, who, first) {
 }
 async function signIn(page, who) {
   await page.getByLabel('Work email').fill(people[who].email);
-  await page.getByLabel('Password').fill(people[who].password);
+  await page.getByLabel('Password', { exact: true }).fill(people[who].password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   if (people[who].secret) {
     await page.getByLabel('Authentication code').fill(totp(people[who].secret));
@@ -113,7 +113,7 @@ test('owner activates from the emailed link and must enroll MFA before using Ope
   await expect(page.getByText('Your role requires two-step sign-in')).toBeVisible();
   // Business navigation is withheld until MFA is on.
   await expect(nav(page).getByRole('link', { name: 'Customers', exact: true })).toHaveCount(0);
-  await page.getByLabel('Password').fill(people.owner.password);
+  await page.getByLabel('Password', { exact: true }).fill(people.owner.password);
   await page.getByRole('button', { name: 'Continue' }).click();
   await expect(page.getByRole('img', { name: 'QR code for your authenticator app' })).toBeVisible();
   people.owner.secret = (await page.locator('.px-qr code').innerText()).replace(/\s/g, '');

@@ -392,6 +392,18 @@ describe('Quotations: server-computed totals and explicit lifecycle', () => {
     expect((await call('PATCH', `/records/quotations/${quote.id}`, s('salesGN'), { data: { total: '1' } })).status).toBe(400);
   });
 
+  it('rejects impossible quotation validity dates before persisting create or edit', async () => {
+    const body = { customerId: customerGN.id, title: 'Invalid validity', currency: 'GNF', taxRate: '0', items: lines };
+    const before = await stack.db.businessRecord.count({ where: { module: 'quotations' } });
+    for (const validUntil of ['2026-02-29', '2026-04-31', '2026-13-01']) {
+      expect((await call('POST', '/quotations', s('salesGN'), { ...body, validUntil })).status).toBe(400);
+      expect((await call('PUT', `/quotations/${quote.id}`, s('salesGN'), { ...body, validUntil })).status).toBe(400);
+    }
+    expect(await stack.db.businessRecord.count({ where: { module: 'quotations' } })).toBe(before);
+    const unchanged = await stack.db.businessRecord.findUnique({ where: { id: quote.id } });
+    expect(unchanged.data.validUntil).toBe('2099-12-31');
+  });
+
   it('enforces who may send and record the customer decision', async () => {
     expect((await call('POST', `/quotations/${quote.id}/send`, s('salesGN2'))).status).toBe(404);
     expect((await call('POST', `/quotations/${quote.id}/send`, s('salesGN'))).status).toBe(201);

@@ -9,6 +9,7 @@ import {
 } from '@operix/permissions';
 import type { AuthContext } from './request-context';
 import { config } from '../platform/config';
+import { entitledPermissions, parseEntitlements } from '../platform/entitlements';
 
 type Store = Prisma.TransactionClient;
 type Membership = Prisma.OrganizationUserGetPayload<{ include: { role: true } }>;
@@ -47,6 +48,21 @@ export async function resolveAuthorization(
   sessionId: string,
   facts: MfaFacts = { mfaEnabled: true, organizationSettings: {} },
 ): Promise<AuthContext> {
+  // Server session selects exactly one role; grants are rechecked on every request.
+  const session = await db.session.findUnique({ where: { id: sessionId } });
+  if (session?.activeRoleId && session.activeRoleId !== membership.roleId) {
+    const grant = await db.membershipRole.findFirst({
+      where: {
+        membershipId: membership.id,
+        organizationId: membership.organizationId,
+        roleId: session.activeRoleId,
+      },
+      include: { role: true },
+    });
+    if (!grant)
+      throw new ForbiddenException('Active role has been revoked; select an assigned role');
+    membership = { ...membership, roleId: grant.roleId, role: grant.role };
+  }
   if (membership.role && membership.role.organizationId !== membership.organizationId)
     throw new ForbiddenException('Invalid membership role');
   if (membership.status !== 'ACTIVE')
@@ -103,18 +119,28 @@ export async function resolveAuthorization(
     customerId: membership.customerId,
     employeeId: membership.employeeId,
   });
+  const subscription = await db.subscription.findFirst({
+    where: { organizationId: membership.organizationId },
+    orderBy: { createdAt: 'desc' },
+    include: { plan: true },
+  });
+  const entitlementPolicy = parseEntitlements(subscription?.plan.entitlements);
   return {
+    activeRoleId: membership.roleId,
     userId: membership.userId,
     organizationId: membership.organizationId,
     sessionId,
-    permissions: ability.toJSON(),
+    permissions: entitledPermissions(ability.toJSON(), entitlementPolicy),
+    entitlementPolicy,
     enabledModules,
     branchIds: membership.branchIds,
     dataScope,
     customerId: membership.customerId,
     employeeId: membership.employeeId,
     roleKey: membership.role?.systemKey ?? null,
-    isOwner: membership.isOwner,
+    isOwner:
+      membership.isOwner &&
+      ['company_owner', 'ght_owner'].includes(membership.role?.systemKey ?? ''),
     mfaEnrollmentRequired:
       !facts.mfaEnabled &&
       !!membership.role?.systemKey &&

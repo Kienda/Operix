@@ -1,0 +1,210 @@
+.cx-tabs {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+.cx-form {
+  padding: 24px;
+  margin: 16px 0;
+  display: grid;
+  gap: 16px;
+}
+.cx-field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.cx-field input,
+.cx-field select {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid #b8c7cc;
+  border-radius: 8px;
+  padding: 10px;
+  background: white;
+  color: #173341;
+}
+.cx-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+}
+.cx-grid fieldset {
+  min-width: 0;
+}
+.cx-table {
+  overflow-x: auto;
+}
+.cx-table table {
+  width: 100%;
+  border-collapse: collapse;
+  background: white;
+}
+.cx-table td,
+.cx-table th {
+  padding: 14px;
+  text-align: left;
+  border-bottom: 1px solid #dce4e8;
+}
+.cx-table small {
+  display: block;
+}
+.cx-document {
+  background: white;
+  color: #152c39;
+  max-width: 800px;
+  margin: 20px auto;
+  padding: 36px;
+  box-shadow: 0 5px 24px #102c441a;
+  overflow-wrap: anywhere;
+}
+.cx-document header {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  border-bottom: 3px solid var(--document-color);
+  padding-bottom: 20px;
+}
+.cx-document h1 {
+  font-size: 24px;
+  color: var(--document-color);
+}
+.cx-document h2 {
+  font-size: 21px;
+  color: var(--document-color);
+}
+.cx-document p {
+  white-space: pre-wrap;
+  line-height: 1.6;
+}
+.cx-document table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.cx-document th {
+  background: var(--document-color);
+  color: white;
+}
+.cx-document td,
+.cx-document th {
+  border: 1px solid var(--document-color);
+  padding: 9px;
+}
+.cx-document tr {
+  break-inside: avoid;
+}
+.cx-document footer {
+  display: flex;
+  justify-content: space-between;
+  padding-top: 50px;
+  margin-top: 20px;
+}
+.cx-totals {
+  text-align: right;
+}
+.cx-payment-fields {
+  padding: 18px 0;
+}
+.cx-thermal {
+  max-width: 302px;
+  padding: 12px;
+  font-size: 11px;
+}
+.cx-thermal header {
+  display: block;
+}
+.cx-thermal h1 {
+  font-size: 18px;
+}
+.cx-thermal table {
+  font-size: 9px;
+}
+.cx-thermal th,
+.cx-thermal td {
+  padding: 3px;
+}
+.cx-receipt.cx-document {
+  max-width: 800px;
+}
+.cx-A5 {
+  max-width: 560px;
+}
+.cx-rule {
+  margin: 24px 0;
+}
+@media (max-width: 600px) {
+  .cx-document {
+    padding: 16px;
+  }
+  .cx-document header {
+    display: block;
+  }
+  .cx-document td,
+  .cx-document th {
+    padding: 5px;
+    font-size: 11px;
+  }
+  .cx-form {
+    padding: 16px;
+  }
+  .cx-document h1 {
+    font-size: 20px;
+  }
+}
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .cx-document,
+  .cx-document * {
+    visibility: visible;
+  }
+  .cx-document {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    max-width: none;
+    box-shadow: none;
+    margin: 0;
+    padding: 12mm;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .cx-document.cx-thermal {
+    width: 80mm;
+    padding: 3mm;
+  }
+  .cx-document.cx-A5 {
+    width: 148mm;
+  }
+  .cx-document header {
+    display: flex;
+  }
+  .cx-document.cx-thermal header {
+    display: block;
+  }
+}
+
+.cx-document header > div {
+  min-width: 0;
+  flex: 1;
+}
+.cx-document header p {
+  overflow-wrap: anywhere;
+}
+
+.cx-logo {
+  max-width: 100px;
+  max-height: 80px;
+  object-fit: contain;
+}
+
+@media print {
+  .cx-document,
+  .cx-document * {
+    font-family: Arial, sans-serif !important;
+  }
+}

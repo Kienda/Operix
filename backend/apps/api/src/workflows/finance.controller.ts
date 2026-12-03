@@ -31,6 +31,8 @@ import type { AuthenticatedRequest, AuthContext } from '../security/request-cont
 import { financialWhere, requireRecordReference, validateBranch } from '../security/authorization';
 import { RequirePermissions } from '../security/permissions.decorator';
 import { DecimalInput, money } from './decimal';
+import { jsonObject } from '../security/authorization';
+import { documentBrand, template } from './document-templates';
 
 class InvoiceDto {
   @IsUUID() customerId!: string;
@@ -101,8 +103,8 @@ export class FinanceController {
 
   @RequirePermissions('invoices.view')
   @Get('invoices')
-  listInvoices(@Req() r: AuthenticatedRequest) {
-    return this.db.invoice.findMany({
+  async listInvoices(@Req() r: AuthenticatedRequest) {
+    const rows = await this.db.invoice.findMany({
       where: financialWhere(r.auth),
       take: 100,
       orderBy: { createdAt: 'desc' },
@@ -118,6 +120,7 @@ export class FinanceController {
         dueAt: true,
       },
     });
+    return rows.map((row) => ({ ...row, outstanding: row.total.sub(row.paid).toFixed() }));
   }
 
   @RequirePermissions('invoices.view')
@@ -194,6 +197,7 @@ export class FinanceController {
     // Payment numbers are unique per tenant. Derivation is stable across retries;
     // receipts never exist before authoritative payment verification.
     return {
+      document: jsonObject(row.data).receipt ?? null,
       number: `RCT-${row.number}`,
       paymentId: row.id,
       customerId: row.customerId,
@@ -351,9 +355,52 @@ export class FinanceController {
         });
       }
       if (payment.status === 'VERIFIED') return payment;
+      const org = await tx.organization.findUniqueOrThrow({ where: { id: r.auth.organizationId } });
+      const payer = await tx.businessRecord.findFirstOrThrow({
+        where: { id: payment.customerId, organizationId: org.id },
+      });
+      const business = jsonObject(jsonObject(org.settings).business);
+      const invoiceBalances = await tx.invoice.findMany({
+        where: { organizationId: org.id, id: { in: payment.allocations.map((a) => a.invoiceId) } },
+        select: { number: true, total: true, paid: true },
+      });
+      const receipt = {
+        ...template(
+          'payment_receipt',
+          String(business.language ?? 'fr'),
+          String(business.format ?? 'receipt'),
+        ),
+        blank: false,
+        number: `RCT-${payment.number}`,
+        issuedAt: new Date().toISOString(),
+        issuedDate: new Intl.DateTimeFormat('en-CA', { timeZone: org.timezone }).format(new Date()),
+        brand: documentBrand(org),
+        customer: { name: payer.name },
+        currency: payment.currency,
+        total: payment.amount.toFixed(),
+        method: payment.method,
+        reference: payment.reference,
+        outstanding: invoiceBalances
+          .reduce((sum, i) => sum.add(i.total.sub(i.paid)), new Prisma.Decimal(0))
+          .toFixed(),
+        invoiceBalances: invoiceBalances.map((i) => ({
+          number: i.number,
+          paid: i.paid.toFixed(),
+          outstanding: i.total.sub(i.paid).toFixed(),
+        })),
+        allocations: payment.allocations.map((a) => ({
+          invoiceId: a.invoiceId,
+          amount: a.amount.toFixed(),
+        })),
+      };
       return tx.payment.update({
         where: { id },
-        data: { status: 'VERIFIED', verifiedBy: r.auth.userId, verifiedAt: new Date() },
+        data: {
+          status: 'VERIFIED',
+          verifiedBy: r.auth.userId,
+          verifiedAt: new Date(),
+          data: { ...jsonObject(payment.data), receipt },
+        },
       });
     });
   }

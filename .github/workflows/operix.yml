@@ -58,6 +58,9 @@ jobs:
       - name: Pilot API and SMTP integration
         if: ${{ !cancelled() }}
         run: pnpm --dir backend --filter @operix/api test:pilot
+      - name: Legacy multi-role migration preservation
+        if: ${{ !cancelled() }}
+        run: node scripts/test-multi-role-migration.mjs
       - name: Full authorization and workflow QA
         if: ${{ !cancelled() }}
         run: pnpm --dir backend --filter @operix/api test:qa
@@ -71,6 +74,7 @@ jobs:
         run: |
           npx playwright install --with-deps chromium
           npm run test:browser
+          npm run test:browser:commercial
       - name: Deployment contracts and shell syntax
         if: ${{ !cancelled() }}
         run: |

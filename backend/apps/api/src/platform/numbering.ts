@@ -2,6 +2,7 @@ import { Prisma } from '@operix/database';
 
 /** Server-assigned document numbers. The client never chooses them for these modules. */
 export const NUMBER_FORMATS: Record<string, { prefix: string; yearly: boolean; width: number }> = {
+  invoices: { prefix: 'INV', yearly: true, width: 5 },
   customers: { prefix: 'CUS', yearly: false, width: 5 },
   projects: { prefix: 'PRJ', yearly: true, width: 4 },
   tasks: { prefix: 'TSK', yearly: false, width: 5 },

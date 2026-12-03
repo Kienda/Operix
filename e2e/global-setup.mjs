@@ -25,7 +25,7 @@ export default async function globalSetup() {
     env: {
       APP_URL: web,
       CORS_ORIGINS: web,
-      OPERIX_MODULE_ALLOWLIST: 'core,crm,sales,projects',
+      OPERIX_MODULE_ALLOWLIST: process.env.OPERIX_BROWSER_MODULE_ALLOWLIST ?? 'core,crm,sales,projects',
       SWAGGER_ENABLED: 'false',
     },
   });
