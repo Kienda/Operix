@@ -8,7 +8,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "check:i18n": "node scripts/check-i18n.mjs",
-    "test:browser": "playwright test"
+    "test:browser": "playwright test",
+    "test:browser:commercial": "playwright test --config playwright.commercial.config.mjs"
   },
   "dependencies": {
     "@vitejs/plugin-react": "6.0.5",

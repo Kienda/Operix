@@ -2,6 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { calculateSubscriptionPrice } from './subscription.util';
 
 describe('subscription pricing', () => {
+  it('supports monthly and annual terms with exact rounding', () => {
+    expect(calculateSubscriptionPrice(100, 1).effectivePrice).toBe(16.67);
+    expect(calculateSubscriptionPrice(100, 12).effectivePrice).toBe(200);
+    expect(calculateSubscriptionPrice(100, 1, 0, 'GNF').effectivePrice).toBe(17);
+  });
+  it('rejects invalid prices and fractional GNF', () => {
+    expect(() => calculateSubscriptionPrice(Infinity, 1)).toThrow();
+    expect(() => calculateSubscriptionPrice(0.5, 1, 0, 'GNF')).toThrow();
+  });
   it('uses the configured six-month price without a discount', () => {
     expect(calculateSubscriptionPrice(1200, 6, 10)).toEqual({
       basePrice: 1200,

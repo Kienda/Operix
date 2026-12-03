@@ -25,6 +25,7 @@ import { ProjectDetail, ProjectEditor, ProjectList } from './screens/projects.js
 import TaskList from './screens/tasks.jsx';
 import Team from './screens/team.jsx';
 import Account from './screens/account.jsx';
+import Commercial from './screens/commercial.jsx';
 
 migrateLegacyLinks();
 
@@ -34,6 +35,7 @@ const NAV = [
   { path: '/dashboard', label: 'nav.dashboard', icon: LayoutDashboard },
   { path: '/customers', label: 'nav.customers', icon: Users, permission: 'customers.view' },
   { path: '/quotations', label: 'nav.quotations', icon: FileText, permission: 'quotations.view' },
+  { path: '/commercial', label: 'nav.commercial', icon: FileText, permission: 'invoices.view' },
   { path: '/projects', label: 'nav.projects', icon: BriefcaseBusiness, permission: 'projects.view' },
   { path: '/tasks', label: 'nav.tasks', icon: ListTodo, permission: 'tasks.view' },
   { path: '/team', label: 'nav.team', icon: UserCog, permission: 'users.manage' },
@@ -153,6 +155,7 @@ function Shell({ session, route }) {
   else if (first === 'dashboard') screen = <Dashboard session={session} />;
   else if (first === 'customers' && can(session, 'customers.view'))
     screen = second ? <CustomerDetail id={second} session={session} /> : <CustomerList session={session} query={route.query} />;
+  else if (first === 'commercial' && can(session, 'invoices.view', 'documents.view')) screen = <Commercial session={session} />;
   else if (first === 'quotations' && can(session, 'quotations.view'))
     screen =
       second === 'new' ? (

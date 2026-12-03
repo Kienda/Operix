@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Ban, Check, Pencil, Plus, Printer, Send, Trash2, X } from 'lucide-react';
-import { quotations, records } from '../api.js';
+import { api, quotations, records } from '../api.js';
 import { navigate } from '../router.js';
 import { t } from '../i18n.js';
 import { date, money, previewTotals, today } from '../format.js';
@@ -302,6 +302,12 @@ export function QuotationDetail({ id, session }) {
                     <a className="px-btn px-btn-primary" href={`/projects/new?customerId=${q.data.customerId}&quotationId=${q.id}`}>
                       <Plus aria-hidden="true" /> {t('quotes.createProject')}
                     </a>
+                  )}
+                  {q.status === 'APPROVED' && session.permissions.includes('invoices.create') && session.permissions.includes('invoices.issue') && (
+                    <button type="button" className="px-btn px-btn-secondary" onClick={async () => {
+                      try { await api(`/commercial/quotations/${q.id}/invoice`, { method: 'POST', body: {} }); navigate('/commercial'); }
+                      catch (error) { toast(error.message); }
+                    }}>{t('quotes.createInvoice')}</button>
                   )}
                   {available.map(([name, a]) => (
                     <button key={name} type="button" className={`px-btn ${a.danger ? 'px-btn-ghost-danger' : a.tone === 'primary' ? 'px-btn-primary' : 'px-btn-secondary'}`} onClick={() => setAction(name)}>

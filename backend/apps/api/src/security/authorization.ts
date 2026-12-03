@@ -9,6 +9,7 @@ import {
 } from '@operix/permissions';
 import type { AuthContext } from './request-context';
 import { config } from '../platform/config';
+import { entitledPermissions, parseEntitlements } from '../platform/entitlements';
 
 type Store = Prisma.TransactionClient;
 type Membership = Prisma.OrganizationUserGetPayload<{ include: { role: true } }>;
@@ -118,12 +119,19 @@ export async function resolveAuthorization(
     customerId: membership.customerId,
     employeeId: membership.employeeId,
   });
+  const subscription = await db.subscription.findFirst({
+    where: { organizationId: membership.organizationId },
+    orderBy: { createdAt: 'desc' },
+    include: { plan: true },
+  });
+  const entitlementPolicy = parseEntitlements(subscription?.plan.entitlements);
   return {
     activeRoleId: membership.roleId,
     userId: membership.userId,
     organizationId: membership.organizationId,
     sessionId,
-    permissions: ability.toJSON(),
+    permissions: entitledPermissions(ability.toJSON(), entitlementPolicy),
+    entitlementPolicy,
     enabledModules,
     branchIds: membership.branchIds,
     dataScope,

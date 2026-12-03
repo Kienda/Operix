@@ -8,24 +8,27 @@ import {
   Post,
   Req,
 } from '@nestjs/common';
-import { IsIn, IsNumber, IsOptional, IsString, IsUUID, Max, Min } from 'class-validator';
+import { IsIn, IsNumber, IsObject, IsOptional, IsString, IsUUID, Max, Min } from 'class-validator';
 import { DatabaseService } from './database.module';
 import { RequirePermissions } from '../security/permissions.decorator';
 import type { AuthenticatedRequest } from '../security/request-context';
 import { calculateSubscriptionPrice } from './subscription.util';
+import { parseEntitlements, PLAN_PRESETS } from './entitlements';
+import { money } from '../workflows/decimal';
 
 class PlanDto {
+  @IsObject() entitlements!: Record<string, unknown>;
   @IsString() key!: string;
   @IsString() name!: string;
   @IsOptional() @IsString() description?: string;
-  @IsString() currency!: string;
+  @IsIn(['USD', 'EUR', 'GNF']) currency!: string;
   @IsNumber() @Min(0) sixMonthPrice!: number;
   @IsOptional() @IsNumber() @Min(0) @Max(100) twentyFourMonthDiscount?: number;
 }
 class SubscriptionDto {
   @IsUUID() organizationId!: string;
   @IsUUID() planId!: string;
-  @IsIn([6, 24]) periodMonths!: 6 | 24;
+  @IsIn([1, 6, 12, 24]) periodMonths!: 1 | 6 | 12 | 24;
   @IsOptional() @IsString() paymentMethod?: string;
   @IsOptional() @IsString() paymentReference?: string;
   @IsOptional() @IsNumber() @Min(0) amountReceived?: number;
@@ -33,7 +36,7 @@ class SubscriptionDto {
 }
 class TransitionDto {
   @IsIn(['ACTIVATE', 'EXTEND', 'SUSPEND', 'REACTIVATE', 'CANCEL']) action!: string;
-  @IsOptional() @IsNumber() @IsIn([6, 24]) periodMonths?: 6 | 24;
+  @IsOptional() @IsNumber() @IsIn([1, 6, 12, 24]) periodMonths?: 1 | 6 | 12 | 24;
   @IsOptional() @IsString() reason?: string;
   @IsOptional() @IsString() paymentMethod?: string;
   @IsOptional() @IsString() paymentReference?: string;
@@ -45,6 +48,12 @@ export class SubscriptionsController {
   constructor(private readonly db: DatabaseService) {}
 
   @RequirePermissions('platform.plans.manage')
+  @Get('plan-presets')
+  presets() {
+    return PLAN_PRESETS;
+  }
+
+  @RequirePermissions('platform.plans.manage')
   @Get('plans')
   plans() {
     return this.db.subscriptionPlan.findMany({ orderBy: { name: 'asc' } });
@@ -53,10 +62,16 @@ export class SubscriptionsController {
   @RequirePermissions('platform.plans.manage')
   @Post('plans')
   plan(@Body() body: PlanDto) {
+    money(body.sixMonthPrice, body.currency);
+    const entitlements = parseEntitlements(body.entitlements)!;
     return this.db.subscriptionPlan.upsert({
       where: { key: body.key },
-      update: body,
-      create: { ...body, twentyFourMonthDiscount: body.twentyFourMonthDiscount ?? 10 },
+      update: { ...body, entitlements },
+      create: {
+        ...body,
+        entitlements,
+        twentyFourMonthDiscount: body.twentyFourMonthDiscount ?? 10,
+      },
     });
   }
 
@@ -73,6 +88,7 @@ export class SubscriptionsController {
   @Post('subscriptions')
   async create(@Body() body: SubscriptionDto, @Req() req: AuthenticatedRequest) {
     const plan = await this.db.subscriptionPlan.findUniqueOrThrow({ where: { id: body.planId } });
+    if (body.amountReceived != null) money(body.amountReceived, plan.currency);
     const {
       basePrice,
       discountPercent: discount,
@@ -81,6 +97,7 @@ export class SubscriptionsController {
       Number(plan.sixMonthPrice),
       body.periodMonths,
       Number(plan.twentyFourMonthDiscount),
+      plan.currency,
     );
     return this.db.$transaction(async (tx) => {
       const subscription = await tx.subscription.create({
@@ -128,6 +145,7 @@ export class SubscriptionsController {
       where: { id },
       include: { plan: true },
     });
+    if (body.amountReceived != null) money(body.amountReceived, current.currency);
     const now = new Date();
     let status = current.status;
     let startsAt = current.startsAt;

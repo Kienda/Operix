@@ -3,6 +3,7 @@ import { Prisma, type Role } from '@operix/database';
 import { moduleOfPermission } from '@operix/permissions';
 import type { AuthContext } from '../security/request-context';
 import { jsonObject } from '../security/authorization';
+import { entitledPermissions } from './entitlements';
 
 const SCOPE_RANK: Record<string, number> = { customer: 0, self: 1, assigned: 2, branch: 3, all: 4 };
 export const OWNER_ROLE_KEYS = new Set(['company_owner', 'ght_owner']);
@@ -20,7 +21,7 @@ export function canDelegateRole(ctx: AuthContext, role: Role, allowedKeys: strin
   if ((SCOPE_RANK[role.dataScope] ?? 99) > (SCOPE_RANK[ctx.dataScope] ?? -1)) return false;
   // Capabilities of disabled modules are inert for the grantee as well, so they
   // are compared only within the modules this organization currently enables.
-  return role.permissions
+  return entitledPermissions(role.permissions, ctx.entitlementPolicy ?? null)
     .filter((p) => {
       const module = moduleOfPermission(p);
       return module ? ctx.enabledModules.includes(module) : true;

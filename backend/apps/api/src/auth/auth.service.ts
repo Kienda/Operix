@@ -17,6 +17,7 @@ import { config } from '../platform/config';
 import { actionMail, MailService } from '../platform/mail.service';
 import { logEvent } from '../platform/logger';
 import { assertDelegable, OWNER_ROLE_KEYS } from '../platform/delegation';
+import { assertCapacity } from '../platform/entitlements';
 
 const RESET_TOKEN_TTL_MS = 60 * 60 * 1000;
 const INVITATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -503,6 +504,7 @@ export class AuthService {
     const branchIds = [...new Set(input.branchIds ?? [])];
     const rawToken = randomBytes(32).toString('base64url');
     const { invitation, organization, role } = await serializable(this.db, async (tx) => {
+      await assertCapacity(tx, organizationId, 'users', email);
       const role = await tx.role.findFirst({ where: { id: input.roleId, organizationId } });
       if (!role) throw new BadRequestException('Role does not belong to this organization');
       await assertDelegable(tx, ctx, role, branchIds);
@@ -605,6 +607,7 @@ export class AuthService {
       if (!role || branchCount !== new Set(invitation.branchIds).size)
         throw new BadRequestException('Invitation has invalid organization references');
       const existing = await tx.user.findUnique({ where: { email: invitation.email } });
+      await assertCapacity(tx, invitation.organizationId, 'users');
       if (existing) {
         // The email link proves mailbox control; the existing password proves account ownership.
         if (!(await argon2.verify(existing.passwordHash, input.password)))

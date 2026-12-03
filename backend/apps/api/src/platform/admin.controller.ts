@@ -38,6 +38,7 @@ import {
   requireOrganizationWide,
 } from '../security/authorization';
 import { serializable } from './transaction';
+import { assertCapacity } from './entitlements';
 import {
   assertDelegable,
   assignableRoleKeys,
@@ -160,6 +161,7 @@ export class AdminController {
     requireOrganizationWide(r.auth);
     if (!validTimezone(b.timezone)) throw new BadRequestException('Unknown timezone');
     return serializable(this.db, async (tx) => {
+      await assertCapacity(tx, r.auth.organizationId, 'branches');
       const branch = await tx.branch.create({
         data: { ...b, organizationId: r.auth.organizationId },
       });
@@ -367,6 +369,7 @@ export class AdminController {
       for (const role of [member.role, ...grants.map((g) => g.role)].filter((x) => x !== null))
         await assertDelegable(tx, r.auth, role!, member.branchIds);
       if (member.status === 'ACTIVE') return { id: member.id, status: member.status };
+      await assertCapacity(tx, r.auth.organizationId, 'users');
       const updated = await tx.organizationUser.update({
         where: { id: member.id },
         data: { status: 'ACTIVE', suspendedAt: null, suspendedBy: null },
