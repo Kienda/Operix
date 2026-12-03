@@ -9,6 +9,7 @@ export interface AuthContext {
   /** Effective exact capabilities, resolved from database state per request. */
   permissions: string[];
   entitlementPolicy?: Entitlements | null;
+  subscriptionNotice?: { endsAt: string; readOnly: boolean; upcoming: boolean };
   branchIds: string[];
   dataScope: DataScope;
   enabledModules: ModuleKey[];

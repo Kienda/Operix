@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "check:i18n": "node scripts/check-i18n.mjs",
     "test:browser": "playwright test",
-    "test:browser:commercial": "playwright test --config playwright.commercial.config.mjs"
+    "test:browser:commercial": "playwright test --config playwright.commercial.config.mjs",
+    "test:browser:launch": "playwright test --config playwright.launch.config.mjs"
   },
   "dependencies": {
     "@vitejs/plugin-react": "6.0.5",

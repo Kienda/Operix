@@ -9,7 +9,12 @@ import {
 } from '@operix/permissions';
 import type { AuthContext } from './request-context';
 import { config } from '../platform/config';
-import { entitledPermissions, parseEntitlements } from '../platform/entitlements';
+import {
+  effectiveEntitlements,
+  entitledPermissions,
+  assignedEntitlements,
+  subscriptionReadOnly,
+} from '../platform/entitlements';
 
 type Store = Prisma.TransactionClient;
 type Membership = Prisma.OrganizationUserGetPayload<{ include: { role: true } }>;
@@ -124,13 +129,28 @@ export async function resolveAuthorization(
     orderBy: { createdAt: 'desc' },
     include: { plan: true },
   });
-  const entitlementPolicy = parseEntitlements(subscription?.plan.entitlements);
+  const entitlementPolicy = await effectiveEntitlements(
+    db,
+    membership.organizationId,
+    assignedEntitlements(subscription),
+  );
+  const permissions = entitledPermissions(ability.toJSON(), entitlementPolicy);
+  const remaining = subscription?.endsAt ? subscription.endsAt.getTime() - Date.now() : Infinity;
   return {
     activeRoleId: membership.roleId,
     userId: membership.userId,
     organizationId: membership.organizationId,
     sessionId,
-    permissions: entitledPermissions(ability.toJSON(), entitlementPolicy),
+    permissions,
+    ...(subscription?.endsAt && permissions.includes('billing.view')
+      ? {
+          subscriptionNotice: {
+            endsAt: subscription.endsAt.toISOString(),
+            readOnly: subscriptionReadOnly(subscription),
+            upcoming: remaining >= 0 && remaining <= 14 * 86400000,
+          },
+        }
+      : {}),
     entitlementPolicy,
     enabledModules,
     branchIds: membership.branchIds,

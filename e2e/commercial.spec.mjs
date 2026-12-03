@@ -83,6 +83,7 @@ test.afterAll(() => db.$disconnect());
 for (const language of ["en", "fr"])
   test(`itemized invoice, partial payment and receipt in ${language}`, async ({
     page,
+    browser,
   }) => {
     await db.organization.update({
       where: { id: credentials.organizationId },
@@ -240,5 +241,68 @@ for (const language of ["en", "fr"])
       format: "A4",
       printBackground: true,
     });
+    await page
+      .getByLabel(language === "fr" ? "Accès au partage" : "Share access", {
+        exact: true,
+      })
+      .selectOption("LINK");
+    await page
+      .getByRole("button", {
+        name:
+          language === "fr" ? "Créer un lien de partage" : "Create share link",
+        exact: true,
+      })
+      .click();
+    const link = await page
+      .getByLabel(language === "fr" ? "Lien du document" : "Document link", {
+        exact: true,
+      })
+      .inputValue();
+    const externalContext = await browser.newContext(),
+      external = await externalContext.newPage();
+    await external.goto(`${env.web}/${new URL(link).hash}`);
+    await expect(external.locator(".cx-document")).toContainText("100 GNF");
+    await expect(external.locator(".cx-document")).toContainText(
+      "SYNTHETIC Client",
+    );
+    await page
+      .getByRole("button", {
+        name: language === "fr" ? "Révoquer" : "Revoke",
+        exact: true,
+      })
+      .click();
+    await external.reload();
+    await expect(external.locator(".cx-document")).toHaveCount(0);
+    await expect(external.getByRole("alert")).toBeVisible();
+    await externalContext.close();
+    await page
+      .getByRole("button", {
+        name:
+          language === "fr" ? "Relevé de compte client" : "Customer statement",
+        exact: true,
+      })
+      .click();
+    await page
+      .getByRole("combobox", {
+        name: language === "fr" ? "Client" : "Customer",
+        exact: true,
+      })
+      .selectOption({ label: "SYNTHETIC Client" });
+    await page
+      .getByRole("button", {
+        name:
+          language === "fr" ? "Relevé de compte client" : "Customer statement",
+        exact: true,
+      })
+      .last()
+      .click();
+    await expect(page.locator(".cx-document")).toContainText(
+      language === "fr"
+        ? "Paiements vérifiés reçus"
+        : "Verified payments received",
+    );
+    await expect(page.locator(".cx-document tbody tr").first()).toContainText(
+      "100 GNF",
+    );
     expect(errors).toEqual([]);
   });

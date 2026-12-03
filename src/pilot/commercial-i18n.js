@@ -2,6 +2,12 @@ import { getLanguage } from "./i18n.js";
 
 const messages = {
   en: {
+    statement: "Customer statement",
+    statementTruncated:
+      "Latest 100 invoices shown. Totals include all matching invoices.",
+    collected: "Verified payments received",
+    stockProduct: "Stock product (optional)",
+    noStock: "Service / no stock deduction",
     shipping: "Shipping invoice",
     taxAmount: "Tax",
     logo: "Logo (PNG, 150 KB)",
@@ -65,7 +71,13 @@ const messages = {
     rccm: "RCCM",
   },
   fr: {
-    shipping: "Facture d?exp?dition",
+    statement: "Relevé de compte client",
+    statementTruncated:
+      "Les 100 dernières factures sont affichées. Les totaux incluent toutes les factures correspondantes.",
+    collected: "Paiements vérifiés reçus",
+    stockProduct: "Produit en stock (facultatif)",
+    noStock: "Service / sans déduction de stock",
+    shipping: "Facture d’expédition",
     taxAmount: "Taxe",
     logo: "Logo (PNG, 150 Ko)",
     title: "Documents et ventes",

@@ -3,6 +3,7 @@ import { api, records } from "../api.js";
 import { ct } from "../commercial-i18n.js";
 import { PageHeader, StateView, useResource } from "../ui.jsx";
 import "./commercial.css";
+import { DocumentActions } from "./document-tools.jsx";
 
 const allowed = (s, p) => s.permissions.includes(p);
 const line = () => ({
@@ -35,13 +36,20 @@ export default function Commercial({ session }) {
     <>
       <PageHeader title={ct("title")} />
       <div className="cx-tabs">
-        {["invoices", "stationery", "settings"]
+        {["invoices", "statement", "stationery", "settings"]
           .filter((k) =>
             k === "invoices"
               ? allowed(session, "invoices.view")
-              : k === "stationery"
-                ? allowed(session, "documents.view")
-                : allowed(session, "settings.manage"),
+              : k === "statement"
+                ? [
+                    "customers.view_financials",
+                    "invoices.view",
+                    "payments.view",
+                    "balances.view",
+                  ].every((p) => allowed(session, p))
+                : k === "stationery"
+                  ? allowed(session, "documents.view")
+                  : allowed(session, "settings.manage"),
           )
           .map((k) => (
             <Button
@@ -67,9 +75,12 @@ export default function Commercial({ session }) {
                   <Button onClick={() => window.print()}>{ct("print")}</Button>
                 </div>
                 <DocumentPreview document={doc} />
+                <DocumentActions document={doc} session={session} />
               </>
             ) : tab === "invoices" ? (
               <Invoices session={session} config={c} onDocument={setDoc} />
+            ) : tab === "statement" ? (
+              <CustomerStatement onDocument={setDoc} />
             ) : tab === "stationery" ? (
               <Stationery config={c} onDocument={setDoc} />
             ) : (
@@ -82,6 +93,73 @@ export default function Commercial({ session }) {
   );
 }
 
+function CustomerStatement({ onDocument }) {
+  const customers = useResource(
+    () => records.list("customers", { limit: 100 }),
+    [],
+  );
+  const [customer, setCustomer] = useState(""),
+    [currency, setCurrency] = useState("GNF"),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState(null);
+  return (
+    <StateView resource={customers}>
+      {(rows) => (
+        <form
+          className="px-card"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setBusy(true);
+            setError(null);
+            try {
+              onDocument(
+                await api(
+                  `/commercial/customers/${customer}/statement?currency=${currency}`,
+                ),
+              );
+            } catch (err) {
+              setError(err.message);
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          {label(
+            "customer",
+            <select
+              required
+              value={customer}
+              onChange={(e) => setCustomer(e.target.value)}
+            >
+              <option value="" />
+              {rows.data.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>,
+          )}
+          {label(
+            "currency",
+            <select
+              value={currency}
+              onChange={(e) => setCurrency(e.target.value)}
+            >
+              {["GNF", "USD", "EUR"].map((c) => (
+                <option key={c}>{c}</option>
+              ))}
+            </select>,
+          )}
+          {error && <p role="alert">{error}</p>}
+          <button className="px-btn px-btn-primary" disabled={busy}>
+            {ct("statement")}
+          </button>
+        </form>
+      )}
+    </StateView>
+  );
+}
+
 function Invoices({ session, config, onDocument }) {
   const invoices = useResource(() => api("/finance/invoices"), []);
   const [creating, setCreating] = useState(false),
@@ -90,7 +168,11 @@ function Invoices({ session, config, onDocument }) {
   async function open(id) {
     try {
       setError("");
-      onDocument(await api(`/commercial/invoices/${id}/document`));
+      onDocument({
+        ...(await api(`/commercial/invoices/${id}/document`)),
+        shareKind: "invoice",
+        shareResourceId: id,
+      });
     } catch (e) {
       setError(e.message);
     }
@@ -201,6 +283,14 @@ function InvoiceForm({ session, onIssued }) {
     () => records.list("customers", { limit: 100 }),
     [],
   );
+  const inventory = useResource(
+    () =>
+      session.permissions.includes("inventory.view") &&
+      session.permissions.includes("inventory.issue")
+        ? api("/inventory/items")
+        : Promise.resolve([]),
+    [session.permissions],
+  );
   const [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -300,6 +390,51 @@ function InvoiceForm({ session, onIssued }) {
       {body.items.map((item, i) => (
         <fieldset key={i} className="cx-grid">
           <legend>{i + 1}</legend>
+          {session.permissions.includes("inventory.view") &&
+            session.permissions.includes("inventory.issue") && (
+              <StateView resource={inventory}>
+                {(products) =>
+                  label(
+                    "stockProduct",
+                    <select
+                      value={item.inventoryItemId ?? ""}
+                      onChange={(e) => {
+                        const product = products.find(
+                          (p) => p.id === e.target.value,
+                        );
+                        change(
+                          "items",
+                          body.items.map((v, n) =>
+                            n === i
+                              ? {
+                                  ...v,
+                                  inventoryItemId: product?.id,
+                                  ...(product
+                                    ? {
+                                        description: product.name,
+                                        unit: product.unit,
+                                        unitPrice: "",
+                                      }
+                                    : {}),
+                                }
+                              : v,
+                          ),
+                        );
+                      }}
+                    >
+                      <option value="">{ct("noStock")}</option>
+                      {products
+                        .filter((p) => p.currency === body.currency)
+                        .map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.code} — {p.name} ({p.quantity} {p.unit})
+                          </option>
+                        ))}
+                    </select>,
+                  )
+                }
+              </StateView>
+            )}
           {["description", "quantity", "unit", "unitPrice", "discount"].map(
             (k) =>
               label(
@@ -468,7 +603,12 @@ function PaymentForm({ invoice, session, onClose, onDocument, onUpdated }) {
                     const receipt = await api(
                       `/finance/payments/${payment.id}/receipt`,
                     );
-                    if (receipt.document) onDocument(receipt.document);
+                    if (receipt.document)
+                      onDocument({
+                        ...receipt.document,
+                        shareKind: "payment_receipt",
+                        shareResourceId: payment.id,
+                      });
                   })
                 }
               >
@@ -704,7 +844,34 @@ export function DocumentPreview({ document: d }) {
         <b>{tr(receipt ? "received" : "customer")}:</b>{" "}
         {d.customer?.name ?? "………………………………………………………………"}
       </p>
-      {receipt ? (
+      {d.kind === "customer_statement" && !d.blank ? (
+        <>
+          {d.truncated && <p>{tr("statementTruncated")}</p>}
+          <table>
+            <thead>
+              <tr>
+                {["number", "date", "total", "paid", "balance"].map((k) => (
+                  <th key={k}>{tr(k)}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {d.entries.map((i) => (
+                <tr key={i.number}>
+                  <td>{i.number}</td>
+                  <td>{i.date}</td>
+                  <td>{money(i.total)}</td>
+                  <td>{money(i.paid)}</td>
+                  <td>{money(i.outstanding)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p>
+            {tr("collected")}: {money(d.collected)}
+          </p>
+        </>
+      ) : receipt ? (
         <div className="cx-payment-fields">
           <p>
             {tr("amount")}: {money(d.total) || "………………………………………………………………"}

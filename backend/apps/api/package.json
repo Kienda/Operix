@@ -13,6 +13,7 @@
     "test:e2e": "vitest run --config vitest.e2e.config.ts",
     "test:p0": "pnpm build && vitest run --config vitest.p0.config.ts",
     "test:qa": "tsc -p tsconfig.json --outDir .tmp-build && vitest run --config vitest.qa.config.ts",
+    "test:launch": "tsc -p tsconfig.json --outDir .tmp-build && vitest run --config vitest.launch.config.ts",
     "test:pilot": "pnpm build && vitest run --config vitest.pilot.config.ts"
   },
   "dependencies": {

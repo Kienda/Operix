@@ -64,6 +64,9 @@ jobs:
       - name: Full authorization and workflow QA
         if: ${{ !cancelled() }}
         run: pnpm --dir backend --filter @operix/api test:qa
+      - name: Controlled launch billing and sharing regression
+        if: ${{ !cancelled() }}
+        run: pnpm --dir backend --filter @operix/api test:launch
       - name: Frontend production build and translations
         if: ${{ !cancelled() }}
         run: |
@@ -75,6 +78,7 @@ jobs:
           npx playwright install --with-deps chromium
           npm run test:browser
           npm run test:browser:commercial
+          npm run test:browser:launch
       - name: Deployment contracts and shell syntax
         if: ${{ !cancelled() }}
         run: |

@@ -75,6 +75,50 @@ export const SYSTEM_ROLES: readonly SystemRoleDefinition[] = [
 
   // --------------------------------------------------------- organization
   {
+    key: 'platform_finance',
+    name: 'GHT Subscription Finance',
+    description: 'Verifies subscription funds independently and reconciles collection agents.',
+    scope: ROLE_SCOPE.PLATFORM,
+    dataScope: 'all',
+    system: true,
+    permissions: [
+      'platform.billing.view',
+      'platform.billing.verify',
+      'platform.organizations.view',
+    ],
+  },
+  {
+    key: 'platform_collector',
+    name: 'GHT Collection Agent',
+    description: 'Records cash received and views own collections; cannot approve funds.',
+    scope: ROLE_SCOPE.PLATFORM,
+    dataScope: 'self',
+    system: true,
+    permissions: ['platform.collections.record', 'platform.collections.view_own'],
+  },
+  {
+    key: 'platform_finance',
+    name: 'GHT Subscription Finance',
+    description: 'Verifies subscription funds independently and reconciles collection agents.',
+    scope: ROLE_SCOPE.PLATFORM,
+    dataScope: 'all',
+    system: true,
+    permissions: [
+      'platform.billing.view',
+      'platform.billing.verify',
+      'platform.organizations.view',
+    ],
+  },
+  {
+    key: 'platform_collector',
+    name: 'GHT Collection Agent',
+    description: 'Records cash received and views own collections; cannot approve funds.',
+    scope: ROLE_SCOPE.PLATFORM,
+    dataScope: 'self',
+    system: true,
+    permissions: ['platform.collections.record', 'platform.collections.view_own'],
+  },
+  {
     key: 'company_owner',
     name: 'Company Owner',
     description: 'Full authority inside one organization.',

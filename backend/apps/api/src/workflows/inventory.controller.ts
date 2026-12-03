@@ -19,6 +19,8 @@ import { serializable } from '../platform/transaction';
 import type { AuthenticatedRequest } from '../security/request-context';
 import {
   inventoryWhere,
+  financialWhere,
+  jsonObject,
   requirePermissions,
   requireRecordReference,
   validateBranch,
@@ -154,7 +156,7 @@ export async function postStockMovement(
     throw new BadRequestException('An adjustment requires a meaningful reason');
   if (
     !!b.referenceType !== !!b.referenceId ||
-    (b.referenceType && !referenceModules[b.referenceType])
+    (b.referenceType && b.referenceType !== 'invoice' && !referenceModules[b.referenceType])
   )
     throw new BadRequestException('Invalid stock reference type/id');
 
@@ -162,7 +164,33 @@ export async function postStockMovement(
     where: { AND: [inventoryWhere(r.auth), { id }] },
   });
   if (!item) throw new NotFoundException('Inventory item not found');
-  if (b.referenceId) {
+  if (b.referenceId && b.referenceType === 'invoice') {
+    const invoice = await tx.invoice.findFirst({
+      where: {
+        AND: [
+          financialWhere(r.auth),
+          { id: b.referenceId, status: { in: ['ISSUED', 'PARTIAL', 'PAID'] } },
+        ],
+      },
+    });
+    const document = jsonObject(jsonObject(invoice?.data).document);
+    const items = Array.isArray(document.items) ? document.items : [];
+    const expected = items.reduce<Prisma.Decimal>((sum, raw) => {
+      const line = jsonObject(raw);
+      return line.inventoryItemId === id ? sum.add(decimal(line.quantity, 4, true)) : sum;
+    }, new Prisma.Decimal(0));
+    if (
+      !invoice ||
+      invoice.branchId !== item.branchId ||
+      b.type !== 'SALE' ||
+      b.idempotencyKey !== invoice.id ||
+      !expected.equals(quantity) ||
+      expected.isZero()
+    )
+      throw new BadRequestException(
+        'Invoice stock movement must match its issued lines and stable source key',
+      );
+  } else if (b.referenceId) {
     const reference = await requireRecordReference(
       tx,
       r.auth,

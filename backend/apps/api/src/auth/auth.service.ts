@@ -148,6 +148,7 @@ export class AuthService {
       enabledModules: principal.enabledModules,
       permissions: principal.permissions,
       mfaEnrollmentRequired: principal.mfaEnrollmentRequired,
+      subscriptionNotice: principal.subscriptionNotice,
     };
   }
 
@@ -607,7 +608,13 @@ export class AuthService {
       if (!role || branchCount !== new Set(invitation.branchIds).size)
         throw new BadRequestException('Invitation has invalid organization references');
       const existing = await tx.user.findUnique({ where: { email: invitation.email } });
-      await assertCapacity(tx, invitation.organizationId, 'users');
+      await assertCapacity(
+        tx,
+        invitation.organizationId,
+        'users',
+        undefined,
+        invitation.billingOnboarding,
+      );
       if (existing) {
         // The email link proves mailbox control; the existing password proves account ownership.
         if (!(await argon2.verify(existing.passwordHash, input.password)))
