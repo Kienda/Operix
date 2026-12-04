@@ -50,7 +50,9 @@ test('public landing leads to sign-in; no public registration exists', async ({ 
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(/Manage everything\.\s*Grow everywhere\./);
   await expect(page.getByText('Invitation-only accounts')).toBeVisible();
-  await expect(page.getByText('Demo data', { exact: true })).toBeVisible();
+  // The hero shows no app overview, so no demo figures appear on the public page.
+  await expect(page.getByRole('figure')).toHaveCount(0);
+  await expect(page.getByText('Demo data', { exact: true })).toHaveCount(0);
   await page.screenshot({ path: 'e2e/evidence/00a-landing-desktop.png', fullPage: true });
 
   const noRegistration = async () => {

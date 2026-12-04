@@ -68,7 +68,6 @@ export const fr = {
   "landing.modulesLink": "Modules",
   "landing.securityLink": "Sécurité",
   "landing.login": "Connexion",
-  "landing.kicker": "Une plateforme pour toute votre entreprise",
   "landing.headline1": "Gérez tout.",
   "landing.headline2": "Développez-vous partout.",
   "landing.lead":
@@ -77,13 +76,6 @@ export const fr = {
   "landing.point.invite": "Comptes sur invitation uniquement",
   "landing.point.staging": "Environnement de pré-production restreint",
   "landing.point.support": "Accompagnement à la mise en place inclus",
-  "landing.preview.caption":
-    "Illustration du tableau de bord Operix. Tous les chiffres et toutes les tâches affichés sont des données de démonstration.",
-  "landing.preview.demo": "Données de démo",
-  "landing.preview.workspace": "Espace de démonstration",
-  "landing.preview.task1": "Préparer l’épreuve de la signalétique",
-  "landing.preview.task2": "Relancer un devis envoyé",
-  "landing.preview.task3": "Planifier l’équipe de pose",
   "landing.modules.eyebrow": "Modules",
   "landing.modules.title": "Ce que votre équipe peut utiliser dès aujourd’hui",
   "landing.modules.lead":
