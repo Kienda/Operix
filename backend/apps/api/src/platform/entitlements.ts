@@ -2,7 +2,7 @@ import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import type { Prisma } from '@operix/database';
 import { moduleOfPermission } from '@operix/permissions';
 
-export const FEATURES = [
+export const BUSINESS_FEATURES = [
   'documents',
   'sales',
   'cash',
@@ -15,6 +15,15 @@ export const FEATURES = [
   'education',
   'production',
 ] as const;
+export const AI_FEATURES = [
+  'ai_assistant',
+  'ai_agent',
+  'ai_document_recognition',
+  'ai_voice_assistant',
+  'ai_business_analysis',
+  'ai_automation',
+] as const;
+export const FEATURES = [...BUSINESS_FEATURES, ...AI_FEATURES] as const;
 export type Feature = (typeof FEATURES)[number];
 export type Entitlements = {
   features: Feature[];
@@ -23,7 +32,13 @@ export type Entitlements = {
 };
 /** Suggested feature bundles; administrators configure pricing separately. */
 export const PLAN_PRESETS: Record<string, Entitlements> = {
+  essential: { features: ['documents', 'sales'], maxUsers: 2, maxBranches: 1 },
   starter: { features: ['documents', 'sales'], maxUsers: 2, maxBranches: 1 },
+  professional: {
+    features: ['documents', 'sales', 'inventory', 'reporting'],
+    maxUsers: 5,
+    maxBranches: 1,
+  },
   commerce: {
     features: ['documents', 'sales', 'cash', 'inventory', 'reporting'],
     maxUsers: 10,
@@ -40,11 +55,56 @@ export const PLAN_PRESETS: Record<string, Entitlements> = {
       'reporting',
       'production',
     ],
-    maxUsers: 50,
-    maxBranches: 10,
+    maxUsers: 15,
+    maxBranches: 3,
   },
-  enterprise: { features: [...FEATURES], maxUsers: null, maxBranches: null },
+  enterprise: { features: [...BUSINESS_FEATURES], maxUsers: null, maxBranches: null },
 };
+
+/** No AI implementation is released. A database override cannot change this ceiling. */
+export const FEATURE_READINESS = Object.fromEntries(
+  FEATURES.map((key) => [
+    key,
+    {
+      implemented: ['documents', 'sales', 'inventory', 'projects', 'reporting'].includes(key),
+      tested: ['documents', 'sales', 'inventory', 'projects', 'reporting'].includes(key),
+      defaultEnabled: ['documents', 'sales', 'inventory', 'projects', 'reporting'].includes(key),
+    },
+  ]),
+) as Record<Feature, { implemented: boolean; tested: boolean; defaultEnabled: boolean }>;
+
+export async function effectiveEntitlements(
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  base: Entitlements | null,
+  now = new Date(),
+) {
+  const [overrides, releases] = await Promise.all([
+    tx.companyFeatureOverride.findMany({
+      where: { organizationId, startsAt: { lte: now }, expiresAt: { gt: now }, revokedAt: null },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    }),
+    tx.platformFeatureRelease.findMany(),
+  ]);
+  const policy: Entitlements = base
+    ? { ...base, features: [...base.features] }
+    : { features: [...BUSINESS_FEATURES], maxUsers: null, maxBranches: null };
+  const features = new Set<Feature>(policy.features);
+  for (const row of overrides) {
+    if (row.enabled) features.add(row.feature as Feature);
+    else features.delete(row.feature as Feature);
+  }
+  policy.features = [...features].filter((key) => {
+    const ready = FEATURE_READINESS[key];
+    return (
+      ready?.implemented &&
+      ready.tested &&
+      (releases.find((r) => r.key === key)?.enabled ?? ready.defaultEnabled)
+    );
+  });
+  // Preserve the invitation-only pilot's null policy until commercial configuration is used.
+  return !base && !overrides.length && !releases.length ? null : policy;
+}
 export function parseEntitlements(raw: unknown): Entitlements | null {
   // Null preserves existing pilot plans; no new plan can silently inherit it.
   if (raw == null) return null;
@@ -59,6 +119,17 @@ export function parseEntitlements(raw: unknown): Entitlements | null {
   )
     throw new BadRequestException('Invalid subscription entitlements');
   return { features: [...p.features], maxUsers: p.maxUsers, maxBranches: p.maxBranches };
+}
+/** Assigned terms remain stable when a default plan is edited. */
+export function assignedEntitlements(
+  subscription: { agreement?: unknown; plan: { entitlements: unknown } } | null,
+) {
+  const agreement = subscription?.agreement as { entitlements?: unknown } | null;
+  return parseEntitlements(
+    agreement && Object.hasOwn(agreement, 'entitlements')
+      ? agreement.entitlements
+      : subscription?.plan.entitlements,
+  );
 }
 const PREFIX_FEATURE: Record<string, Feature> = {
   customers: 'sales',
@@ -153,14 +224,16 @@ export async function assertCapacity(
   organizationId: string,
   resource: 'users' | 'branches',
   invitingEmail?: string,
+  billingOnboarding = false,
 ) {
   const subscription = await tx.subscription.findFirst({
     where: { organizationId },
     orderBy: { createdAt: 'desc' },
     include: { plan: true },
   });
-  if (subscriptionReadOnly(subscription)) throw new ForbiddenException('Subscription is read-only');
-  const policy = parseEntitlements(subscription?.plan.entitlements);
+  if (subscriptionReadOnly(subscription) && !billingOnboarding)
+    throw new ForbiddenException('Subscription is read-only');
+  const policy = assignedEntitlements(subscription);
   const limit = resource === 'users' ? policy?.maxUsers : policy?.maxBranches;
   if (limit == null) return;
   let count =

@@ -9,6 +9,7 @@ import { parseEnv } from 'node:util';
 import { state, totp } from './support.mjs';
 
 const env = state();
+test.beforeEach(async({context})=>{await context.addInitScript(()=>localStorage.setItem('operix.locale','en'));});
 const requireApi = createRequire(resolve('backend/apps/api/package.json'));
 const { PrismaClient } = requireApi('@operix/database');
 const { PILOT_ROLES } = requireApi('@operix/permissions');

@@ -31,11 +31,12 @@ import { Type } from 'class-transformer';
 import { Prisma } from '@operix/database';
 import { DatabaseService } from '../platform/database.module';
 import { BUSINESS_PROFILES } from '../platform/business-profiles';
-import { parseEntitlements, subscriptionReadOnly } from '../platform/entitlements';
+import { assignedEntitlements, subscriptionReadOnly } from '../platform/entitlements';
 import { nextNumber } from '../platform/numbering';
 import { serializable } from '../platform/transaction';
 import {
   financialWhere,
+  inventoryWhere,
   jsonObject,
   recordWhere,
   requireOrganizationWide,
@@ -45,6 +46,7 @@ import { RequirePermissions } from '../security/permissions.decorator';
 import type { AuthenticatedRequest } from '../security/request-context';
 import { decimal, money } from './decimal';
 import { documentBrand, DOCUMENT_TEMPLATES, template, validLogo } from './document-templates';
+import { postStockMovement } from './inventory.controller';
 
 class BusinessDto {
   @IsIn(Object.keys(BUSINESS_PROFILES)) industry!: string;
@@ -53,6 +55,7 @@ class BusinessDto {
   @IsObject() branding!: Record<string, unknown>;
 }
 class LineDto {
+  @IsOptional() @IsUUID() inventoryItemId?: string;
   @IsString() @MinLength(1) @MaxLength(300) description!: string;
   @IsString() @MaxLength(30) unit!: string;
   @IsString() quantity!: string;
@@ -87,6 +90,7 @@ export function priceSale(body: Pick<SaleDto, 'currency' | 'taxRate' | 'items'>)
     const gross = round(quantity.mul(unitPrice));
     if (discount.gt(gross)) throw new BadRequestException('Discount exceeds line amount');
     return {
+      ...(i.inventoryItemId ? { inventoryItemId: i.inventoryItemId } : {}),
       description: i.description.trim(),
       unit: i.unit.trim(),
       quantity: quantity.toFixed(),
@@ -130,7 +134,7 @@ export class CommercialController {
       brand: documentBrand(org),
       profiles: BUSINESS_PROFILES,
       templates: DOCUMENT_TEMPLATES,
-      entitlements: parseEntitlements(subscription?.plan.entitlements),
+      entitlements: assignedEntitlements(subscription),
       readOnly: subscriptionReadOnly(subscription),
     };
   }
@@ -239,6 +243,23 @@ export class CommercialController {
         if (!customer || customer.branchId !== (body.branchId ?? null))
           throw new BadRequestException('Invalid customer or branch');
         await validateBranch(tx, req.auth, body.branchId);
+        for (const line of priced.items) {
+          if (!line.inventoryItemId) continue;
+          const item = await tx.inventoryItem.findFirst({
+            where: {
+              AND: [inventoryWhere(req.auth), { id: line.inventoryItemId, status: 'ACTIVE' }],
+            },
+          });
+          if (
+            !item ||
+            item.branchId !== (body.branchId ?? null) ||
+            item.currency !== body.currency ||
+            item.unit !== line.unit
+          )
+            throw new BadRequestException(
+              'Stock item must match the invoice branch, currency and unit',
+            );
+        }
         const org = await tx.organization.findUniqueOrThrow({
           where: { id: req.auth.organizationId },
         });
@@ -286,6 +307,22 @@ export class CommercialController {
             data: { requestId: body.requestId, request, document },
           },
         });
+        const quantities = new Map<string, Prisma.Decimal>();
+        for (const line of priced.items)
+          if (line.inventoryItemId)
+            quantities.set(
+              line.inventoryItemId,
+              (quantities.get(line.inventoryItemId) ?? new Prisma.Decimal(0)).add(line.quantity),
+            );
+        for (const [itemId, quantity] of [...quantities].sort(([a], [b]) => a.localeCompare(b)))
+          await postStockMovement(tx, req, itemId, {
+            type: 'SALE',
+            quantity: quantity.toFixed(),
+            idempotencyKey: invoice.id,
+            referenceType: 'invoice',
+            referenceId: invoice.id,
+            notes: `Invoice sale ${invoice.number}`,
+          });
         await tx.auditLog.create({
           data: {
             organizationId: org.id,

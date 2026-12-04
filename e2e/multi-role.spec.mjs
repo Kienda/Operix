@@ -17,6 +17,7 @@ const db = new PrismaClient({ datasourceUrl: url.toString() });
 test.afterAll(() => db.$disconnect());
 test.use({ trace: 'off' });
 for (const mobile of [false, true]) test(`multi-role real API and UI ${mobile ? 'mobile' : 'desktop'}`, async ({ page, request }) => {
+  await page.addInitScript(()=>localStorage.setItem('operix.locale','en'));
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1440, height: 1000 });
   const run = randomUUID();

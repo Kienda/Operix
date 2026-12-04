@@ -93,12 +93,25 @@ initialized by official PostgreSQL 16.15 Alpine 3.24 (the live image's base) sta
 the 16.16 candidate with 5,000 Unicode/decimal rows identical by count, sum and content
 hash, a working index lookup, and `amcheck` `bt_index_check(heapallindexed)` passing.
 
-### Adoption path (prepared; nothing runs without the approvals below)
+### Adoption record (December 3, 2026)
 
-The previous retained-support lock is superseded: its recorded inputs no longer match,
-so `publish --retain-support` refuses (tested). The publish job therefore runs full
-seven-image publication, still gated by `main`, the `operix-images` environment, AWS
-enablement and `OPERIX_SUPPORT_PUBLICATION_APPROVED=true`.
+Adopted on staging with release `1eeca74f673ec80acfeb65fcd8751168cecb85ed-47222580700-1`
+(run 47222580700; publish attempt 1, staging re-run as attempt 2):
+
+- Postgres 16.16 `operix-postgres@sha256:150f0ef709cc940bc30bd3dc5c4b8d393f08c029f9f795f45a8085c6092e7006`
+- Redis 7.4.12 `operix-redis@sha256:2bb17e7a7743367f3a47f8ff0a164e8a759212c9f231e24aa00ae5b341247d21`
+- pre-refresh backup `20261203T233419Z-pre-support-refresh-<release>.dump`; approval consumed as
+  `/etc/operix/support-refresh.applied-20261203T233433Z`; both pending migrations applied.
+
+`support-images.lock.json` now names these digests and the workflow is back on
+`publish --retain-support`, so application releases need no host approval. The procedure
+below applies to the next supporting-image refresh.
+
+### Adoption path
+
+For a refresh release, run publication without `--retain-support` (all seven images), still
+gated by `main`, the `operix-images` environment, AWS enablement and
+`OPERIX_SUPPORT_PUBLICATION_APPROVED=true`.
 
 On the host, `support-storage.py` still refuses every supporting-image change, except
 one exact, root-approved refresh with an unchanged storage contract and both volumes
@@ -119,7 +132,7 @@ identities, so it is not attempted across a refresh.
 Operator steps:
 
 1. Merge after review; confirm the main run's verify/security/images jobs pass.
-2. Enable publication for one run; record the seven ECR digests; disable it again.
+2. Let the main run publish; record the seven ECR digests from the publish summary.
 3. On the host, after the release is received, print the exact approval for review:
    `python3 <release>/deploy/scripts/support-storage.py approval <release>/deploy/images.json /opt/ght/apps/operix/support-storage.json`
 4. If it shows only the expected postgres/redis digests, save it as

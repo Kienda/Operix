@@ -1003,7 +1003,10 @@ describe('P0 security and posting regressions over HTTP/PostgreSQL', () => {
     const customer = await record('customers');
     const inv = await invoice(customer);
     const payments = await Promise.all(Array.from({ length: 8 }, () => payment(customer, inv)));
-    expect(payments.every((p) => p.status === 201)).toBe(true);
+    expect(
+      payments.every((p) => p.status === 201),
+      JSON.stringify(payments.filter((p) => p.status !== 201)),
+    ).toBe(true);
     const posted = await Promise.all(
       payments.map((p) => call('POST', `/finance/payments/${p.body.id}/verify`)),
     );

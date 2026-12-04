@@ -12,7 +12,7 @@ function initial() {
   } catch {
     /* storage unavailable */
   }
-  return navigator.language?.toLowerCase().startsWith('fr') ? 'fr' : 'en';
+  return 'fr';
 }
 let language = initial();
 document.documentElement.lang = language;

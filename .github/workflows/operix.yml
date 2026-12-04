@@ -10,6 +10,8 @@ permissions:
 concurrency:
   group: operix-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
+env:
+  OPERIX_ENVIRONMENT: staging
 
 jobs:
   verify:
@@ -64,17 +66,24 @@ jobs:
       - name: Full authorization and workflow QA
         if: ${{ !cancelled() }}
         run: pnpm --dir backend --filter @operix/api test:qa
+      - name: Controlled launch billing and sharing regression
+        if: ${{ !cancelled() }}
+        run: pnpm --dir backend --filter @operix/api test:launch
       - name: Frontend production build and translations
         if: ${{ !cancelled() }}
         run: |
+          node --test scripts/release-metadata.test.mjs
           npm run check:i18n
           npm run build
+          npm run check:public-pricing
       - name: Real browser tests
         if: ${{ !cancelled() }}
         run: |
           npx playwright install --with-deps chromium
           npm run test:browser
           npm run test:browser:commercial
+          npm run test:browser:launch
+          npm run test:browser:system
       - name: Deployment contracts and shell syntax
         if: ${{ !cancelled() }}
         run: |
@@ -152,10 +161,10 @@ jobs:
           role-to-assume: ${{ vars.OPERIX_ECR_ROLE_ARN }}
           aws-region: us-east-1
           allowed-account-ids: ${{ vars.AWS_ACCOUNT_ID }}
-      # Supporting-image refresh (deploy/supporting-image-security.md): publish all seven.
-      # After it is adopted on staging, re-lock the new support digests and return to
-      # `publish --retain-support` for application-only releases.
-      - name: Build, scan and publish all seven images (supporting-image refresh)
+      # Application releases reuse the locked Postgres/Redis digests (deploy/support-images.lock.json),
+      # so staging needs no host approval. A supporting-image refresh is a separate reviewed change:
+      # drop --retain-support for that release only (deploy/RELEASE.md).
+      - name: Build, scan and publish application images; retain locked supporting images
         env:
           ACCOUNT: ${{ vars.AWS_ACCOUNT_ID }}
           OPERIX_SUPPORT_PUBLICATION_APPROVED: ${{ vars.OPERIX_SUPPORT_PUBLICATION_APPROVED }}
@@ -163,7 +172,7 @@ jobs:
           set -euo pipefail
           registry="$ACCOUNT.dkr.ecr.us-east-1.amazonaws.com"
           aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin "$registry"
-          python3 deploy/scripts/release-images.py publish
+          python3 deploy/scripts/release-images.py publish --retain-support
       - name: Package deployment configuration
         id: package
         env:
@@ -175,10 +184,20 @@ jobs:
           python3 deploy/scripts/image-manifest.py deploy/images.json "$ACCOUNT.dkr.ecr.us-east-1.amazonaws.com" "$release" > /dev/null
           find backend/packages/database/prisma/migrations -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1 > migrations.sha256
           printf '{"commit":"%s","release":"%s"}\n' "$GITHUB_SHA" "$release" > release.json
+          python3 deploy/scripts/release-journal.py deploy/release-events.json deploy/build-metadata.json verified succeeded --verification passed --initiator "$GITHUB_ACTOR"
+          python3 deploy/scripts/release-journal.py deploy/release-events.json deploy/build-metadata.json published succeeded --verification passed --initiator "$GITHUB_ACTOR"
           tar --exclude='__pycache__' --exclude='*.pyc' -czf release.tar.gz deploy migrations.sha256 release.json
           checksum=$(sha256sum release.tar.gz | cut -d' ' -f1)
           aws s3 cp release.tar.gz "s3://$BUCKET/operix/releases/$release.tar.gz" --sse AES256 --only-show-errors
+          # Fixed read-only catalog consumed by the host observer. No application AWS credentials.
+          aws s3 cp deploy/release-events.json "s3://$BUCKET/operix/releases/catalog.json" --sse AES256 --only-show-errors
           printf 'release=%s\nchecksum=%s\n' "$release" "$checksum" >> "$GITHUB_OUTPUT"
+          {
+            printf '### Published release `%s`\n\nBundle `s3://%s/operix/releases/%s.tar.gz` (sha256 `%s`)\n\n' "$release" "$BUCKET" "$release" "$checksum"
+            printf '| Image | Immutable reference |\n| --- | --- |\n'
+            jq -r '.images | to_entries[] | "| \(.key) | `\(.value)` |"' deploy/images.json
+            printf '\nApplication version `%s`\n' "$(jq -r .version deploy/build-metadata.json)"
+          } >> "$GITHUB_STEP_SUMMARY"
 
   staging:
     needs: publish
@@ -216,3 +235,100 @@ jobs:
           done
           echo 'SSM wait timed out; inspect command state before retrying. No cancellation or host changes were sent.'
           exit 1
+      - name: Record the deployed release
+        if: ${{ !cancelled() }}
+        env:
+          RELEASE: ${{ needs.publish.outputs.release }}
+        run: printf '### Staging release\n\nRequested `%s` (commit `%s`). Check `current/release.json` on the host to confirm.\n' "$RELEASE" "${RELEASE%%-*}" >> "$GITHUB_STEP_SUMMARY"
+
+  # Read-only: explains on the run page why publish/staging ran or were skipped.
+  # It holds no credentials and changes nothing; the gates above stay authoritative.
+  release-status:
+    needs: [verify, security, images, publish, staging]
+    if: always() && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Explain release eligibility
+        env:
+          REF: ${{ github.ref }}
+          EVENT: ${{ github.event_name }}
+          VERIFY: ${{ needs.verify.result }}
+          SECURITY: ${{ needs.security.result }}
+          IMAGES: ${{ needs.images.result }}
+          PUBLISH: ${{ needs.publish.result }}
+          STAGING: ${{ needs.staging.result }}
+          RELEASE: ${{ needs.publish.outputs.release }}
+          AWS_ENABLED: ${{ vars.OPERIX_AWS_ENABLED }}
+          PUBLICATION_APPROVED: ${{ vars.OPERIX_SUPPORT_PUBLICATION_APPROVED }}
+          STAGING_ENABLED: ${{ vars.OPERIX_STAGING_DEPLOY_ENABLED }}
+        run: |
+          set -euo pipefail
+          blockers=()
+          gate() { if [[ $2 == "$3" ]]; then echo "| $1 | \`${2:-unset}\` | pass |"; else echo "| $1 | \`${2:-unset}\` | BLOCKED: needs \`$3\` |"; blockers+=("$1"); fi; }
+          {
+            echo "## Release status for \`${GITHUB_SHA:0:12}\`"
+            echo
+            echo "| Gate | Value | |"
+            echo "| --- | --- | --- |"
+            gate verify "$VERIFY" success
+            gate security "$SECURITY" success
+            gate images "$IMAGES" success
+            gate "branch (github.ref)" "$REF" refs/heads/main
+            gate "repository variable OPERIX_AWS_ENABLED" "$AWS_ENABLED" true
+            gate "repository variable OPERIX_SUPPORT_PUBLICATION_APPROVED" "$PUBLICATION_APPROVED" true
+            publish_blockers=("${blockers[@]}")
+            gate "repository variable OPERIX_STAGING_DEPLOY_ENABLED" "$STAGING_ENABLED" true
+            echo
+            echo "Event: \`$EVENT\` / publish: **$PUBLISH** / staging: **$STAGING** / release: \`${RELEASE:-none}\`"
+            echo
+            echo "Switches are **repository** variables (Settings > Secrets and variables > Actions > Variables > Repository)."
+            echo "Environment variables are invisible to job-level conditions. See deploy/RELEASE.md."
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [[ $PUBLISH == skipped ]]; then
+            echo "::warning title=Publish skipped::Not satisfied: ${publish_blockers[*]:-unknown}. See the run summary and deploy/RELEASE.md."
+          elif [[ $STAGING == skipped ]]; then
+            echo "::notice title=Published, not deployed::Release $RELEASE is in ECR/S3; staging is disabled (OPERIX_STAGING_DEPLOY_ENABLED)."
+          fi
+
+  live-verification:
+    needs: [publish, staging]
+    if: needs.staging.result == 'success' && vars.OPERIX_LIVE_VERIFICATION_ENABLED == 'true'
+    environment: operix-staging
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with: {node-version: '24'}
+      - uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5
+        with:
+          role-to-assume: ${{ vars.OPERIX_DEPLOY_ROLE_ARN }}
+          aws-region: us-east-1
+          allowed-account-ids: ${{ vars.AWS_ACCOUNT_ID }}
+      - name: Read back the exact approved release manifest
+        env:
+          BUCKET: ${{ vars.OPERIX_ARTIFACT_BUCKET }}
+          RELEASE: ${{ needs.publish.outputs.release }}
+          CHECKSUM: ${{ needs.publish.outputs.checksum }}
+        run: |
+          set -euo pipefail
+          aws s3 cp "s3://$BUCKET/operix/releases/$RELEASE.tar.gz" release.tar.gz --only-show-errors
+          printf '%s  release.tar.gz\n' "$CHECKSUM" | sha256sum --check --status
+          tar -xOzf release.tar.gz deploy/build-metadata.json > approved-metadata.json
+      - name: Install browser verification tooling
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Verify authenticated live frontend and backend identities
+        env:
+          OPERIX_APPROVED_METADATA_FILE: approved-metadata.json
+          OPERIX_LIVE_URL: ${{ vars.OPERIX_LIVE_VERIFY_URL }}
+          OPERIX_LIVE_USER: ${{ secrets.OPERIX_LIVE_VERIFY_USER }}
+          OPERIX_LIVE_PASSWORD: ${{ secrets.OPERIX_LIVE_VERIFY_PASSWORD }}
+        run: |
+          unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN AWS_SECURITY_TOKEN AWS_WEB_IDENTITY_TOKEN_FILE AWS_ROLE_ARN
+          node scripts/live-system.mjs
