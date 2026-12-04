@@ -76,13 +76,6 @@ export const en = {
   "landing.point.invite": "Invitation-only accounts",
   "landing.point.staging": "Restricted staging",
   "landing.point.support": "Setup support included",
-  "landing.preview.caption":
-    "Illustration of the Operix dashboard. All figures and tasks shown are demo data.",
-  "landing.preview.demo": "Demo data",
-  "landing.preview.workspace": "Demo workspace",
-  "landing.preview.task1": "Prepare signage proof for review",
-  "landing.preview.task2": "Follow up on a sent quotation",
-  "landing.preview.task3": "Schedule the installation team",
   "landing.modules.eyebrow": "Modules",
   "landing.modules.title": "What your team can use today",
   "landing.modules.lead":
