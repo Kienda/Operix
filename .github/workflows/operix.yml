@@ -4,12 +4,23 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the verified release (separate approval required)
+        type: boolean
+        default: false
+      deploy:
+        description: Deploy this published release (separate staging approval required)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 concurrency:
   group: operix-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
+env:
+  OPERIX_ENVIRONMENT: staging
 
 jobs:
   verify:
@@ -70,8 +81,10 @@ jobs:
       - name: Frontend production build and translations
         if: ${{ !cancelled() }}
         run: |
+          node --test scripts/release-metadata.test.mjs
           npm run check:i18n
           npm run build
+          npm run check:public-pricing
       - name: Real browser tests
         if: ${{ !cancelled() }}
         run: |
@@ -79,6 +92,7 @@ jobs:
           npm run test:browser
           npm run test:browser:commercial
           npm run test:browser:launch
+          npm run test:browser:system
       - name: Deployment contracts and shell syntax
         if: ${{ !cancelled() }}
         run: |
@@ -139,7 +153,7 @@ jobs:
 
   publish:
     needs: [verify, security, images]
-    if: success() && needs.verify.result == 'success' && needs.security.result == 'success' && needs.images.result == 'success' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.OPERIX_AWS_ENABLED == 'true' && vars.OPERIX_SUPPORT_PUBLICATION_APPROVED == 'true'
+    if: success() && needs.verify.result == 'success' && needs.security.result == 'success' && needs.images.result == 'success' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.publish == true && vars.OPERIX_AWS_ENABLED == 'true' && vars.OPERIX_SUPPORT_PUBLICATION_APPROVED == 'true'
     environment: operix-images
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -176,14 +190,27 @@ jobs:
           python3 deploy/scripts/image-manifest.py deploy/images.json "$ACCOUNT.dkr.ecr.us-east-1.amazonaws.com" "$release" > /dev/null
           find backend/packages/database/prisma/migrations -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1 > migrations.sha256
           printf '{"commit":"%s","release":"%s"}\n' "$GITHUB_SHA" "$release" > release.json
+          python3 deploy/scripts/release-journal.py deploy/release-events.json deploy/build-metadata.json verified succeeded --verification passed --initiator "$GITHUB_ACTOR"
+          python3 deploy/scripts/release-journal.py deploy/release-events.json deploy/build-metadata.json published succeeded --verification passed --initiator "$GITHUB_ACTOR"
           tar --exclude='__pycache__' --exclude='*.pyc' -czf release.tar.gz deploy migrations.sha256 release.json
           checksum=$(sha256sum release.tar.gz | cut -d' ' -f1)
           aws s3 cp release.tar.gz "s3://$BUCKET/operix/releases/$release.tar.gz" --sse AES256 --only-show-errors
+          # Fixed read-only catalog consumed by the host observer. No application AWS credentials.
+          aws s3 cp deploy/release-events.json "s3://$BUCKET/operix/releases/catalog.json" --sse AES256 --only-show-errors
           printf 'release=%s\nchecksum=%s\n' "$release" "$checksum" >> "$GITHUB_OUTPUT"
+          {
+            echo '### Immutable release publication'
+            echo "Source: $GITHUB_SHA"
+            echo "Release: $release"
+            echo "Version: $(jq -r .version deploy/build-metadata.json)"
+            echo 'Images (immutable digests):'
+            cat deploy/images.json
+            echo 'Published: succeeded. Deployment requires the separate staging environment approval.'
+          } >> "$GITHUB_STEP_SUMMARY"
 
   staging:
     needs: publish
-    if: vars.OPERIX_STAGING_DEPLOY_ENABLED == 'true'
+    if: inputs.deploy == true && vars.OPERIX_STAGING_DEPLOY_ENABLED == 'true'
     environment: operix-staging
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -217,3 +244,80 @@ jobs:
           done
           echo 'SSM wait timed out; inspect command state before retrying. No cancellation or host changes were sent.'
           exit 1
+
+  release-summary:
+    if: always()
+    needs: [verify, security, images, publish, staging, live-verification]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Explain release gates and skipped stages
+        env:
+          VERIFY: ${{ needs.verify.result }}
+          SECURITY: ${{ needs.security.result }}
+          IMAGES: ${{ needs.images.result }}
+          PUBLISH: ${{ needs.publish.result }}
+          DEPLOY: ${{ needs.staging.result }}
+          RELEASE: ${{ needs.publish.outputs.release }}
+          LIVE: ${{ needs.live-verification.result }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          {
+            echo '### Operix release state'
+            echo "Source commit: $GITHUB_SHA"
+            echo "Application version: $version"
+            echo "Release identifier: ${RELEASE:-not published}"
+            echo "Source verification: $VERIFY"
+            echo "Security checks: $SECURITY"
+            echo "Docker images: $IMAGES"
+            echo "Publication: $PUBLISH"
+            echo "Authorized staging deployment: $DEPLOY"
+            echo "Live Playwright verification: $LIVE"
+            echo 'Publication needs main, successful verify/security/image gates, AWS enablement, explicit publication approval and the operix-images environment.'
+            echo 'Deployment needs publication, explicit staging enablement and the separate operix-staging environment approval.'
+            echo 'Host health and image identity verification run before a successful deployment receipt is recorded.'
+            echo 'Authenticated live Playwright acceptance is a separate required release check; publication alone does not establish live acceptance.'
+            echo 'Publications require an explicit workflow_dispatch publish input; deployments additionally require its deploy input. Pushes never deploy automatically.'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  live-verification:
+    needs: [publish, staging]
+    if: needs.staging.result == 'success' && vars.OPERIX_LIVE_VERIFICATION_ENABLED == 'true'
+    environment: operix-staging
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with: {node-version: '24'}
+      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd
+        with:
+          role-to-assume: ${{ vars.OPERIX_DEPLOY_ROLE_ARN }}
+          aws-region: us-east-1
+          allowed-account-ids: ${{ vars.AWS_ACCOUNT_ID }}
+      - name: Read back the exact approved release manifest
+        env:
+          BUCKET: ${{ vars.OPERIX_ARTIFACT_BUCKET }}
+          RELEASE: ${{ needs.publish.outputs.release }}
+          CHECKSUM: ${{ needs.publish.outputs.checksum }}
+        run: |
+          set -euo pipefail
+          aws s3 cp "s3://$BUCKET/operix/releases/$RELEASE.tar.gz" release.tar.gz --only-show-errors
+          printf '%s  release.tar.gz\n' "$CHECKSUM" | sha256sum --check --status
+          tar -xOzf release.tar.gz deploy/build-metadata.json > approved-metadata.json
+      - name: Install browser verification tooling
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Verify authenticated live frontend and backend identities
+        env:
+          OPERIX_APPROVED_METADATA_FILE: approved-metadata.json
+          OPERIX_LIVE_URL: ${{ vars.OPERIX_LIVE_VERIFY_URL }}
+          OPERIX_LIVE_USER: ${{ secrets.OPERIX_LIVE_VERIFY_USER }}
+          OPERIX_LIVE_PASSWORD: ${{ secrets.OPERIX_LIVE_VERIFY_PASSWORD }}
+        run: |
+          unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN AWS_SECURITY_TOKEN AWS_WEB_IDENTITY_TOKEN_FILE AWS_ROLE_ARN
+          node scripts/live-system.mjs

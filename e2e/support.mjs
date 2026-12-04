@@ -38,5 +38,10 @@ export async function emailLink(to, route) {
 export function watchPage(page, problems) {
   page.on('console', (msg) => msg.type() === 'error' && problems.push(`console: ${msg.text()}`));
   page.on('pageerror', (error) => problems.push(`pageerror: ${error.message}`));
-  page.on('requestfailed', (req) => problems.push(`requestfailed: ${req.url()} ${req.failure()?.errorText}`));
+  page.on('requestfailed', (req) => {
+    // Resource hooks intentionally cancel pending fetch reads on navigation.
+    // Keep tracking mutation failures, transport failures and script errors.
+    if(req.method()==='GET'&&req.resourceType()==='fetch'&&req.failure()?.errorText==='net::ERR_ABORTED')return;
+    problems.push(`requestfailed: ${req.url()} ${req.failure()?.errorText}`);
+  });
 }

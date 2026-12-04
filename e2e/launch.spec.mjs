@@ -304,13 +304,11 @@ for (const language of ["en", "fr"])
     await customerPage
       .getByRole("button", { name: L.submit, exact: true })
       .click();
-    await customerPage
-      .getByLabel(L.evidence, { exact: true })
-      .setInputFiles({
-        name: "synthetic-proof.png",
-        mimeType: "image/png",
-        buffer: png,
-      });
+    await customerPage.getByLabel(L.evidence, { exact: true }).setInputFiles({
+      name: "synthetic-proof.png",
+      mimeType: "image/png",
+      buffer: png,
+    });
     await customerPage
       .getByRole("button", { name: L.upload, exact: true })
       .click();
@@ -363,7 +361,12 @@ for (const language of ["en", "fr"])
     await customerPage
       .getByRole("button", { name: L.refresh, exact: true })
       .click();
-    await expect(customerPage.locator("main")).toContainText("ACTIVE");
+    await expect(customerPage.locator("main")).toContainText(
+      language === "fr" ? "Actif" : "Active",
+    );
+    await expect(customerPage.locator(".lx-payment-status")).toContainText(
+      language === "fr" ? "Vérifié par la finance" : "Finance verified",
+    );
     expect(
       await customerPage
         .getByRole("link", {
@@ -478,51 +481,243 @@ for (const language of ["en", "fr"])
       ).status,
     ).toBe("ACTIVE");
     expect(errors).toEqual([]);
-    mkdirSync('e2e/evidence/guinea',{recursive:true});
-    await customerPage.getByRole('button',{name:L.close,exact:true}).click();
-    await customerPage.screenshot({path:`e2e/evidence/guinea/${language}-subscription-dashboard.png`,fullPage:true,animations:'disabled'});
+    mkdirSync("e2e/evidence/guinea", { recursive: true });
+    await customerPage
+      .getByRole("button", { name: L.close, exact: true })
+      .click();
+    await expect(
+      customerPage.getByRole("checkbox", {
+        name:
+          language === "fr"
+            ? "Recevoir les notifications commerciales par e-mail"
+            : "Receive commercial notifications by email",
+        exact: true,
+      }),
+    ).toBeVisible();
+    await customerPage.screenshot({
+      path: `e2e/evidence/guinea/${language}-subscription-dashboard.png`,
+      fullPage: true,
+      animations: "disabled",
+    });
     await customerContext.close();
     await financeContext.close();
     await collectorContext.close();
   });
 
-for(const language of ['fr','en'])test(`Guinea landing inquiries and private GHT policy in ${language}`,async({page,browser})=>{
- const fr=language==='fr';
- await page.goto(env.web);
- await expect(page.locator('html')).toHaveAttribute('lang','fr');
- await page.locator('.px-lang select').selectOption(language);
- await expect(page.getByRole('heading',{level:1})).toContainText(fr?'Gérez mieux. Grandissez plus.':'Manage everything. Grow everywhere.');
- await expect(page.locator('.gx-plan')).toHaveCount(4);
- await expect(page.locator('.gx-recommended')).toContainText('Professional');
- await expect(page.locator('.gx-price').first()).toHaveText(fr?'Tarif sur demande':'Pricing on request');
- expect(await page.locator('body').innerText()).not.toMatch(/100[\s,.]?000\s*GNF|250[\s,.]?000\s*GNF|620\s*24\s*48\s*26/);
- const catalog=await page.request.get(`${env.api}/api/v1/public/commercial/catalog`);expect(catalog.status()).toBe(200);expect(await catalog.text()).not.toMatch(/monthlyPrice|sixMonthPrice|instructions/);
- mkdirSync('e2e/evidence/guinea',{recursive:true});
- await page.screenshot({path:`e2e/evidence/guinea/${language}-landing-desktop.png`,fullPage:true,animations:'disabled'});
- await page.setViewportSize({width:390,height:844});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
- await page.screenshot({path:`e2e/evidence/guinea/${language}-landing-mobile.png`,fullPage:true,animations:'disabled'});
- await page.locator('.px-lp-ctas').getByRole('button',{name:fr?'Demander une démonstration':'Request a demo',exact:true}).click();
- await expect(page.locator('#px-lp-contact')).toBeFocused();
- const form=page.locator('.gx-inquiry'),company=`SYNTHETIC ${language} Prospect ${randomUUID()}`;
- await form.getByLabel(fr?'Entreprise':'Company name',{exact:true}).fill(company);
- await form.getByLabel(fr?'Nom du contact':'Contact name',{exact:true}).fill('Synthetic prospect');
- await form.getByLabel(fr?'Téléphone':'Telephone',{exact:true}).fill('+224 600 000 000');
- await form.getByLabel(fr?'E-mail':'Email',{exact:true}).fill(`prospect.${randomUUID()}@browser.test`);
- await form.getByLabel(fr?'Fonctionnalités requises':'Required functionality',{exact:true}).fill('inventory, invoices');
- const submitted=page.waitForResponse(r=>r.url().endsWith('/public/commercial/inquiries')&&r.request().method()==='POST');
- await form.getByRole('button',{name:fr?'Envoyer la demande':'Send request',exact:true}).click();expect((await submitted).status()).toBe(201);
- await expect(page.getByRole('status')).toContainText(fr?'Demande enregistrée':'Request recorded');
- const context=await browser.newContext(),adminPage=await context.newPage();await login(adminPage,people.admin,language);
- await adminPage.getByRole('link',{name:labels[language].platform,exact:true}).click();
- await adminPage.getByRole('button',{name:fr?'Demandes commerciales':'Commercial inquiries',exact:true}).click();
- const lead=adminPage.locator('.lx-record').filter({hasText:company});await expect(lead).toBeVisible();
- await lead.getByRole('combobox',{name:fr?'Statut commercial':'Commercial status',exact:true}).selectOption('DEMO_SCHEDULED');
- await lead.getByLabel(fr?'Message complémentaire':'Additional message',{exact:true}).fill('Synthetic demo scheduled');
- await lead.getByRole('button',{name:fr?'Envoyer la demande':'Send request',exact:true}).click();
- await expect(lead.getByRole('combobox')).toHaveValue('DEMO_SCHEDULED');
- await adminPage.screenshot({path:`e2e/evidence/guinea/${language}-ght-inquiries.png`,fullPage:true,animations:'disabled'});
- await adminPage.getByRole('button',{name:fr?'Politique commerciale':'Commercial policy',exact:true}).click();
- await expect(adminPage.getByRole('checkbox',{name:fr?'Afficher les prix publiquement':'Display public prices'})).not.toBeChecked();
- await adminPage.screenshot({path:`e2e/evidence/guinea/${language}-ght-policy.png`,fullPage:true,animations:'disabled'});
- await context.close();
-});
+for (const language of ["fr", "en"])
+  test(`Guinea landing inquiries and private GHT policy in ${language}`, async ({
+    page,
+    browser,
+  }) => {
+    const fr = language === "fr";
+    await page.goto(env.web);
+    await expect(page.locator("html")).toHaveAttribute("lang", "fr");
+    await page.locator(".px-lang select").selectOption(language);
+    await expect(page.getByRole("heading", { level: 1 })).toContainText(
+      fr
+        ? "Gérez mieux. Grandissez plus."
+        : "Manage everything. Grow everywhere.",
+    );
+    await expect(page.locator(".gx-plan")).toHaveCount(4);
+    await expect(page.locator(".gx-recommended")).toContainText("Professional");
+    await expect(page.locator(".gx-price").first()).toHaveText(
+      fr ? "Tarif sur demande" : "Pricing on request",
+    );
+    expect(await page.locator("body").innerText()).not.toMatch(
+      /100[\s,.]?000\s*GNF|250[\s,.]?000\s*GNF|620\s*24\s*48\s*26/,
+    );
+    const catalog = await page.request.get(
+      `${env.api}/api/v1/public/commercial/catalog`,
+    );
+    expect(catalog.status()).toBe(200);
+    expect(await catalog.text()).not.toMatch(
+      /monthlyPrice|sixMonthPrice|instructions/,
+    );
+    mkdirSync("e2e/evidence/guinea", { recursive: true });
+    await page.screenshot({
+      path: `e2e/evidence/guinea/${language}-landing-desktop.png`,
+      fullPage: true,
+      animations: "disabled",
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    await page.screenshot({
+      path: `e2e/evidence/guinea/${language}-landing-mobile.png`,
+      fullPage: true,
+      animations: "disabled",
+    });
+    await page
+      .locator(".px-lp-ctas")
+      .getByRole("button", {
+        name: fr ? "Demander une démonstration" : "Request a demo",
+        exact: true,
+      })
+      .click();
+    await expect(page.locator("#px-lp-contact")).toBeFocused();
+    const form = page.locator(".gx-inquiry"),
+      company = `SYNTHETIC ${language} Prospect ${randomUUID()}`;
+    await form
+      .getByLabel(fr ? "Entreprise" : "Company name", { exact: true })
+      .fill(company);
+    await form
+      .getByLabel(fr ? "Nom du contact" : "Contact name", { exact: true })
+      .fill("Synthetic prospect");
+    await form
+      .getByLabel(fr ? "Téléphone" : "Telephone", { exact: true })
+      .fill("+224 600 000 000");
+    await form
+      .getByLabel(fr ? "E-mail" : "Email", { exact: true })
+      .fill(`prospect.${randomUUID()}@browser.test`);
+    await form
+      .getByLabel(fr ? "Fonctionnalités requises" : "Required functionality", {
+        exact: true,
+      })
+      .fill("inventory, invoices");
+    const submitted = page.waitForResponse(
+      (r) =>
+        r.url().endsWith("/public/commercial/inquiries") &&
+        r.request().method() === "POST",
+    );
+    await form
+      .getByRole("button", {
+        name: fr ? "Envoyer la demande" : "Send request",
+        exact: true,
+      })
+      .click();
+    expect((await submitted).status()).toBe(201);
+    await expect(page.locator(".gx-success")).toContainText(
+      fr ? "Demande enregistrée" : "Request recorded",
+    );
+    const context = await browser.newContext(),
+      adminPage = await context.newPage();
+    await login(adminPage, people.admin, language);
+    await adminPage
+      .getByRole("link", { name: labels[language].platform, exact: true })
+      .click();
+    await adminPage
+      .getByRole("button", {
+        name: fr ? "Demandes commerciales" : "Commercial inquiries",
+        exact: true,
+      })
+      .click();
+    const lead = adminPage.locator(".lx-record").filter({ hasText: company });
+    await expect(lead).toBeVisible();
+    await lead
+      .getByRole("combobox", {
+        name: fr ? "Statut commercial" : "Commercial status",
+        exact: true,
+      })
+      .selectOption("DEMO_SCHEDULED");
+    await lead
+      .getByLabel(fr ? "Message complémentaire" : "Additional message", {
+        exact: true,
+      })
+      .fill("Synthetic demo scheduled");
+    const savedStage = adminPage.waitForResponse(
+      (r) =>
+        r.url().includes("/commercial/leads/") &&
+        r.request().method() === "PUT",
+    );
+    await lead
+      .getByRole("button", {
+        name: fr ? "Envoyer la demande" : "Send request",
+        exact: true,
+      })
+      .click();
+    expect((await savedStage).status()).toBe(200);
+    expect(
+      (
+        await db.businessRecord.findFirstOrThrow({
+          where: { name: company, module: "leads" },
+        })
+      ).data.stage,
+    ).toBe("DEMO_SCHEDULED");
+    await expect(lead.getByRole("combobox")).toHaveValue("DEMO_SCHEDULED");
+    await adminPage.screenshot({
+      path: `e2e/evidence/guinea/${language}-ght-inquiries.png`,
+      fullPage: true,
+      animations: "disabled",
+    });
+    await adminPage
+      .getByRole("button", {
+        name: fr ? "Politique commerciale" : "Commercial policy",
+        exact: true,
+      })
+      .click();
+    await expect(
+      adminPage.getByRole("checkbox", {
+        name: fr ? "Afficher les prix publiquement" : "Display public prices",
+      }),
+    ).not.toBeChecked();
+    await adminPage.screenshot({
+      path: `e2e/evidence/guinea/${language}-ght-policy.png`,
+      fullPage: true,
+      animations: "disabled",
+    });
+    await adminPage
+      .getByRole("button", { name: labels[language].plans, exact: true })
+      .click();
+    const initialized = adminPage.waitForResponse(
+      (r) =>
+        r.url().endsWith("/commercial/initialize-plans") &&
+        r.request().method() === "POST",
+    );
+    const refreshedPlans = adminPage.waitForResponse(
+      (r) =>
+        r.url().endsWith("/platform/plans") && r.request().method() === "GET",
+    );
+    await adminPage
+      .getByRole("button", {
+        name: fr
+          ? "Initialiser les offres Guinée sans modifier les offres existantes"
+          : "Initialize Guinea plans without changing existing plans",
+        exact: true,
+      })
+      .click();
+    expect((await initialized).status()).toBe(201);
+    await refreshedPlans;
+    await expect(
+      adminPage.locator(".lx-record").filter({ hasText: "Professional" }),
+    ).toBeVisible();
+    const key = `synthetic-price-${randomUUID()}`;
+    await adminPage.getByLabel(labels[language].key, { exact: true }).fill(key);
+    await adminPage
+      .getByLabel(labels[language].planName, { exact: true })
+      .fill(`SYNTHETIC Monthly price ${language}`);
+    await adminPage
+      .getByLabel(
+        fr
+          ? "Prix mensuel convenu (facultatif)"
+          : "Agreed monthly price (optional)",
+        { exact: true },
+      )
+      .fill("123456");
+    const savedPrice = adminPage.waitForResponse(
+      (r) =>
+        r.url().endsWith("/platform/plans") && r.request().method() === "POST",
+    );
+    await adminPage
+      .getByRole("button", { name: labels[language].savePlan, exact: true })
+      .click();
+    expect((await savedPrice).status()).toBe(201);
+    expect(
+      (
+        await db.subscriptionPlan.findUniqueOrThrow({ where: { key } })
+      ).sixMonthPrice.toFixed(),
+    ).toBe("740736");
+    await expect(
+      adminPage
+        .locator(".lx-record")
+        .filter({ hasText: `SYNTHETIC Monthly price ${language}` }),
+    ).toBeVisible();
+    await adminPage.screenshot({
+      path: `e2e/evidence/guinea/${language}-ght-plans.png`,
+      fullPage: true,
+      animations: "disabled",
+    });
+    await context.close();
+  });

@@ -6,6 +6,7 @@ WORKDIR /build/backend
 COPY backend/ ./
 RUN pnpm install --frozen-lockfile
 RUN pnpm build --force
+RUN node -e "require('fs').writeFileSync('/build/migrations.json',JSON.stringify(require('fs').readdirSync('packages/database/prisma/migrations').filter(n=>/^\\d{14}_/.test(n))))"
 # deploy --legacy supports this repository's non-injected workspace packages.
 RUN pnpm --filter @operix/api deploy --legacy --prod /out/api \
     && pnpm --filter @operix/worker deploy --legacy --prod /out/worker
@@ -17,6 +18,10 @@ RUN node /build/copy-prisma.cjs
 # Distroless runtime: Node, glibc, OpenSSL and CA certificates only. No shell, package
 # manager or OS utilities, which carried every remaining image-scan finding.
 FROM gcr.io/distroless/nodejs24-debian13:nonroot AS base
+ARG OPERIX_RELEASE_METADATA
+ENV OPERIX_RELEASE_METADATA=$OPERIX_RELEASE_METADATA OPERIX_MIGRATION_MANIFEST=/opt/operix/migrations.json
+LABEL com.operix.release=$OPERIX_RELEASE_METADATA
+COPY --from=build /build/migrations.json /opt/operix/migrations.json
 # Entrypoints and Compose health checks invoke `node` by name.
 ENV PATH=/nodejs/bin:/usr/local/bin:/usr/bin:/bin NODE_ENV=production SEED_DEMO_DATA=false
 COPY deploy/docker/runtime-env.cjs /opt/operix/runtime-env.cjs

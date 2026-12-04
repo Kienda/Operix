@@ -1,0 +1,39 @@
+{
+  "status": "publication-blocked",
+  "sourceHead": "46392755997d1da1244dbf9e5d73d0e856205b4f",
+  "uncommittedWorkspace": true,
+  "metadata": {
+    "version": "1.0.0",
+    "commitSha": null,
+    "releaseId": null,
+    "buildTime": "2026-12-04T01:20:35.507Z",
+    "deployedAt": null,
+    "environment": "development",
+    "frontendVersion": "1.0.0",
+    "backendVersion": "1.0.0"
+  },
+  "images": {
+    "api": "sha256:cc06c4629182ad00f01993c4143bebfb82343af6bbe8e59bca2f91e43e7bdd0d",
+    "worker": "sha256:1d199b1f3a6ed198897ddfbb4deeace190d58d8fa6a629954351510bf1a37df5",
+    "migrate": "sha256:dce7f7978f6f486bdf988bfa5b2259c82ecac3bb4a6795208add21ab66dff3d0",
+    "web": "sha256:b22bc10ffc025c667eb54aef725891e9fc34c4f091daa8b8bddb7a6faae7c4f6",
+    "tunnel": "sha256:cc375c791deb8b5eccdf1d05885a93d6910aef73f4f513085aab53a374130cd7",
+    "postgres": "sha256:5beee872a1bad1a17cab5c51e39d09f9d0aea46a8e7c24fafd78bd2ddf626f09",
+    "redis": "sha256:92c51a020316a47613e6384dbafdcc90c50ff49cc1beed11d178f876e28592b6"
+  },
+  "finalApiWebScan": {
+    "api": "failed",
+    "web": "passed"
+  },
+  "batchGateFailures": [
+    "api",
+    "worker",
+    "migrate",
+    "tunnel",
+    "postgres",
+    "redis"
+  ],
+  "publishedReleaseId": null,
+  "deployedCommitSha": null,
+  "liveVerification": "not-performed"
+}

@@ -6,10 +6,16 @@ RUN npm ci
 COPY index.html ./
 COPY public/ ./public/
 COPY src/ ./src/
+COPY scripts/release-metadata.mjs ./scripts/release-metadata.mjs
+COPY vite.config.mjs ./
+ARG OPERIX_RELEASE_METADATA
+ENV OPERIX_RELEASE_METADATA=$OPERIX_RELEASE_METADATA
 ENV VITE_API_URL=/api/v1 VITE_OPERIX_EXPERIENCE=pilot
 RUN npm run build
 
 FROM nginxinc/nginx-unprivileged:1.31-alpine AS web
+ARG OPERIX_RELEASE_METADATA
+LABEL com.operix.release=$OPERIX_RELEASE_METADATA
 USER root
 # Pick up Alpine security fixes published after the base tag was built.
 RUN apk upgrade --no-cache --available

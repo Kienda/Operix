@@ -2,6 +2,7 @@ import React from "react";
 import { Field, FormError } from "../ui.jsx";
 import { api } from "../api.js";
 import { lt } from "../launch-i18n.js";
+import { gt } from "../guinea-i18n.js";
 
 export const has = (session, permission) =>
   session.permissions.includes(permission);
@@ -124,10 +125,10 @@ export const periods = [1, 6, 12, 24].map((n) => ({
 export const formatMoney = (amount, currency) =>
   `${new Intl.NumberFormat(undefined, { maximumFractionDigits: currency === "GNF" ? 0 : 2 }).format(amount)} ${currency}`;
 export const statusText = (value) =>
-  ["PENDING", "PENDING_VERIFICATION", "AWAITING_PAYMENT"].includes(value)
+  ["PENDING", "PENDING_VERIFICATION"].includes(value)
     ? lt("pending")
     : value === "VERIFIED"
       ? lt("confirmed")
       : value === "REJECTED"
         ? lt("rejected")
-        : value;
+        : gt(value);

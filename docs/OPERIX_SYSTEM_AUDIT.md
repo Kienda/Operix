@@ -1,5 +1,7 @@
 # OPERIX SYSTEM AUDIT
 
+For subsequent implementation and verification, also read [the commercial document report](COMMERCIAL_PLATFORM_20261202.md), [controlled launch](CONTROLLED_LAUNCH_20261202.md), [the Guinea commercial update](GUINEA_COMMERCIAL_UPDATE.md), and [version/deployment tracking](SYSTEM_INFORMATION_RELEASE_TRACKING.md). The audit below retains its original historical findings.
+
 Audit date: **2026-09-30**. Workspace: `F:\Projects\Operix`.
 
 **Verified update — 2026-10-02:** [Section 26](#26-p0-implementation-and-verification--2026-10-02) supersedes the original P0 findings where explicitly stated. Sections 1–25 retain the original audit evidence and roadmap; their original commands, counts and defect descriptions describe the September 30 baseline. This update verifies backend fixes, not completion of entire product modules or production readiness.

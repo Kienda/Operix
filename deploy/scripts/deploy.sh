@@ -64,6 +64,27 @@ aws ecr get-login-password --region us-east-1 | docker login --username AWS --pa
 compose config --quiet
 compose --profile release pull api web migrate "${EDGE[@]}"
 compose pull postgres redis
+# This directory contains non-secret, runner-generated events only. It is mounted
+# read-only in the API; application accounts cannot manufacture release history.
+install -d -m 0755 "$BASE/release-state"
+JOURNAL="$BASE/release-state/journal.json"
+METADATA="$RELEASE/deploy/build-metadata.json"
+JOURNAL_TOOL="$RELEASE/deploy/scripts/release-journal.py"
+export OPERIX_DEPLOY_ATTEMPT
+OPERIX_DEPLOY_ATTEMPT="$(date -u +%Y%m%dT%H%M%SZ)-$$"
+python3 "$JOURNAL_TOOL" "$JOURNAL" "$METADATA" deployment started \
+  --merge "$RELEASE/deploy/release-events.json"
+DEPLOYMENT_SUCCEEDED=false
+DEPLOYMENT_ROLLBACK=none
+finish_deployment() {
+  local result=$?
+  if [[ $DEPLOYMENT_SUCCEEDED != true ]]; then
+    python3 "$JOURNAL_TOOL" "$JOURNAL" "$METADATA" deployment failed --rollback "$DEPLOYMENT_ROLLBACK" || true
+  fi
+  rm -rf -- "$DOCKER_CONFIG"
+  exit "$result"
+}
+trap finish_deployment EXIT
 if [[ $2 == deploy ]]; then
   # Do not silently recreate infrastructure on an application release.
   compose up -d --no-recreate --wait --wait-timeout 120 postgres redis
@@ -85,8 +106,10 @@ if [[ $2 == deploy ]]; then
 fi
 if ! { compose up -d --no-deps --wait --wait-timeout 180 api web &&
   curl --fail --silent --max-time 10 "http://127.0.0.1:$OPERIX_HTTP_PORT/healthz" >/dev/null &&
-  curl --fail --silent --max-time 10 "http://127.0.0.1:$OPERIX_HTTP_PORT/api/v1/health" >/dev/null; }; then
+  curl --fail --silent --max-time 10 "http://127.0.0.1:$OPERIX_HTTP_PORT/api/v1/health" >/dev/null &&
+  python3 "$RELEASE/deploy/scripts/verify-runtime.py" "$METADATA" "$OPERIX_HTTP_PORT"; }; then
   if rollback_compatible; then
+    DEPLOYMENT_ROLLBACK=requested
     IMAGE_TAG=$(basename "$PREVIOUS")
     RELEASE_SHA=${IMAGE_TAG:0:40}
     SECRETS_DIR="$PREVIOUS/runtime"
@@ -95,6 +118,7 @@ if ! { compose up -d --no-deps --wait --wait-timeout 180 api web &&
     operix_load_images
     python3 "$RELEASE/deploy/scripts/support-storage.py" check "$RELEASE/deploy/images.json" "$BASE/support-storage.json"
     compose up -d --no-deps --wait --wait-timeout 180 api web "${EDGE[@]}"
+    DEPLOYMENT_ROLLBACK=restored
     echo 'New release failed health checks; previous application images restored.' >&2
   else
     compose stop "${EDGE[@]}" web api
@@ -106,4 +130,13 @@ fi
 [[ ${#EDGE[@]} == 0 ]] || compose up -d --no-deps "${EDGE[@]}"
 if [[ -n $PREVIOUS && $PREVIOUS != "$RELEASE" ]]; then ln -sfn "$PREVIOUS" "$BASE/previous"; fi
 ln -sfn "$RELEASE" "$BASE/current"
+# Operix-only observer. Installation is part of the separately approved deployment.
+install -m 0644 "$RELEASE/deploy/systemd/operix-release-catalog.service" /etc/systemd/system/operix-release-catalog.service
+install -m 0644 "$RELEASE/deploy/systemd/operix-release-catalog.timer" /etc/systemd/system/operix-release-catalog.timer
+systemctl daemon-reload
+systemctl enable --now operix-release-catalog.timer
+# A timestamp is written only after migration, checks, exposure and observer setup succeed.
+[[ $2 != rollback ]] || DEPLOYMENT_ROLLBACK=restored
+python3 "$JOURNAL_TOOL" "$JOURNAL" "$METADATA" deployment succeeded --verification passed --rollback "$DEPLOYMENT_ROLLBACK"
+DEPLOYMENT_SUCCEEDED=true
 echo "Operix restricted staging healthy: $1"

@@ -61,11 +61,15 @@ def build():
     revision = os.environ.get("GITHUB_SHA") or run("git", "rev-parse", "HEAD", capture=True).strip()
     if not re.fullmatch(r"[0-9a-f]{40}", revision):
         raise ValueError("Invalid source commit")
+    metadata = run("node", "scripts/release-metadata.mjs", capture=True).strip()
+    (ROOT / "deploy/build-metadata.json").write_text(metadata + "\n")
     for name in NAMES:
         file = "support" if name in ("postgres", "redis") else (name if name in ("web", "tunnel") else "backend")
         target = name + "-candidate" if file == "support" else name
         run("docker", "build", "-f", f"deploy/docker/{file}.Dockerfile", "--target", target,
-            "--label", "org.opencontainers.image.revision=" + revision,
+            "--build-arg", "OPERIX_RELEASE_METADATA=" + metadata,
+            "--label", "org.opencontainers.image.version=" + json.loads(metadata)["version"],
+            "--label", "org.opencontainers.image.revision=" + (json.loads(metadata)["commitSha"] or "uncommitted"),
             "-t", f"local/operix-{name}:test", ".")
         if file == "support":
             run("docker", "tag", f"local/operix-{name}:test", f"local/operix-{name}:candidate")

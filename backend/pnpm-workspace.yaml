@@ -23,6 +23,8 @@ onlyBuiltDependencies:
 # Security pins where upstream still pins vulnerable transitives.
 # Compatibility rationale and validation: ../docs/dependency-security.md.
 overrides:
+  'cross-spawn@>=7 <7.1.0': 7.1.0
+  '@prisma/config>effect': 3.22.1
   proxy-addr: 2.0.8
   qs: 6.16.0
   multer: 2.5.0

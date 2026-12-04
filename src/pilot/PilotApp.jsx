@@ -40,6 +40,8 @@ import TaskList from "./screens/tasks.jsx";
 import Team from "./screens/team.jsx";
 import Account from "./screens/account.jsx";
 import Commercial from "./screens/commercial.jsx";
+import { VersionIndicator } from "./version-indicator.jsx";
+const SystemInformation = React.lazy(() => import("./screens/system.jsx"));
 const Platform = React.lazy(() => import("./screens/platform.jsx"));
 const Subscription = React.lazy(() => import("./screens/subscription.jsx"));
 const Inventory = React.lazy(() => import("./screens/inventory.jsx"));
@@ -282,6 +284,7 @@ function Shell({ session, route }) {
       <Account session={session} required={mfaGate} onSignOut={signOut} />
     );
   else if (first === "dashboard") screen = <Dashboard session={session} />;
+  else if (first === "admin" && second === "system" && can(session, "platform.health.view")) screen = <SystemInformation />;
   else if (first === "customers" && can(session, "customers.view"))
     screen = second ? (
       <CustomerDetail id={second} session={session} />
@@ -420,6 +423,7 @@ function Shell({ session, route }) {
             <LogOut aria-hidden="true" />
           </button>
         </div>
+        <VersionIndicator session={session} />
       </aside>
       {menuOpen && (
         <div

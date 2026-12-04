@@ -45,10 +45,11 @@ async function emailToken(email: string) {
   }
   throw new Error('Synthetic onboarding email not received');
 }
-async function company(label: string) {
+async function company(label: string, draft = false) {
   const unique = randomUUID();
   const body = {
     requestId: unique,
+    ...(draft ? { draft: true } : {}),
     name: `SYNTHETIC ${label}`,
     slug: `launch-${unique}`,
     administratorEmail: `launch.${unique}@synthetic.test`,
@@ -106,6 +107,36 @@ describe('GHT controlled commercial launch', () => {
     const presets = await call(admin, 'GET', '/platform/plan-presets');
     expect(presets.body.essential).toBeTruthy();
     expect(presets.body.enterprise.features.some((f: string) => f.startsWith('ai_'))).toBe(false);
+  });
+  it('restricts safe system diagnostics to GHT health administrators', async () => {
+    const result = await call(admin, 'GET', '/admin/system/status');
+    expect(result.status).toBe(200);
+    expect(result.body.services.postgres).toBe('operational');
+    expect(result.body.services.workers).toBe('notConfigured');
+    expect(result.body.backend.releaseId).toBeNull();
+    expect(result.body.warnings).toContain('missingMetadata');
+    expect(result.body.journal.status).toBe('unknown');
+    expect(result.body.history.items).toEqual([]);
+    expect((await call(admin, 'GET', '/admin/system/status?page=-1')).status).toBe(400);
+    expect((await call(finance, 'GET', '/admin/system/status')).status).toBe(403);
+    const outside = await createTenant('synthetic-outside-system', []);
+    const outsider = await createActor(outside, 'platform_super_admin', {
+      alias: 'outside-system-admin',
+    });
+    expect((await call(outsider, 'GET', '/admin/system/status')).status).toBe(403);
+    const owner = await createActor(outside, 'company_admin', { alias: 'outside-company-admin' });
+    expect((await call(owner, 'GET', '/admin/system/status')).status).toBe(403);
+    expect((await fetch(apiUrl() + '/admin/system/status')).status).toBe(401);
+    const publicVersion = await (await fetch(apiUrl() + '/version')).json();
+    expect(Object.keys(publicVersion)).toEqual(['version']);
+    expect((await fetch(apiUrl() + '/ready')).status).toBe(200);
+    const serialized = JSON.stringify(result.body);
+    for (const secret of [
+      process.env.DATABASE_URL,
+      process.env.JWT_ACCESS_SECRET,
+      process.env.OPERIX_PAYMENT_EVIDENCE_KEY,
+    ].filter(Boolean))
+      expect(serialized).not.toContain(secret);
   });
   it('registers a company and sends its administrator invitation exactly once on retry', async () => {
     const { result, body } = await company('Retail Launch');
@@ -786,57 +817,488 @@ describe('GHT controlled commercial launch', () => {
   });
 });
 
-describe('Guinea commercial policy and acquisition',()=>{
- it('requires explicit GHT approval to publish configured prices and can disable them again',async()=>{
-  const policy=await call(admin,'GET',`${prefix}/commercial/policy`);expect(policy.status).toBe(200);
-  expect((await call(customer,'PUT',`${prefix}/commercial/policy`,{...policy.body,publicPricingEnabled:true,reason:'Synthetic unauthorized pricing publication'})).status).toBe(403);
-  expect((await call(admin,'PUT',`${prefix}/commercial/policy`,{...policy.body,publicPricingEnabled:true,reason:'Synthetic explicit pricing publication'})).status).toBe(200);
-  expect((await (await fetch(`${apiUrl()}/public/commercial/catalog`)).json()).publicPricingEnabled).toBe(true);
-  await call(admin,'PUT',`${prefix}/commercial/policy`,{...policy.body,publicPricingEnabled:false,reason:'Restore hidden public prices after synthetic test'});
- });
- it('keeps all internal prices and payment instructions out of public responses by default',async()=>{
-  const response=await fetch(`${apiUrl()}/public/commercial/catalog`);expect(response.status).toBe(200);const data=await response.json();expect(data.publicPricingEnabled).toBe(false);expect(data.plans.map((p:{key:string})=>p.key)).toEqual(['starter','professional','business','enterprise']);expect(JSON.stringify(data)).not.toMatch(/monthlyPrice|sixMonthPrice|620 24|instructions|25000|100000/);
-  expect((await call(customer,'GET',`${prefix}/commercial/policy`)).status).toBe(403);
- });
- it('initializes private default plans without overwriting existing assignments',async()=>{
-  expect((await call(admin,'POST',`${prefix}/commercial/initialize-plans`,{})).status).toBe(201);
-  const starter=await db().subscriptionPlan.findUniqueOrThrow({where:{key:'starter'}});expect(starter.sixMonthPrice.toFixed()).toBe('600000');
-  const professional=await db().subscriptionPlan.findUniqueOrThrow({where:{key:'professional'}});expect(professional.entitlements).toMatchObject({maxUsers:5,maxBranches:1});
-  await db().subscriptionPlan.update({where:{id:starter.id},data:{sixMonthPrice:'660000'}});
-  await call(admin,'POST',`${prefix}/commercial/initialize-plans`,{});expect((await db().subscriptionPlan.findUniqueOrThrow({where:{id:starter.id}})).sixMonthPrice.toFixed()).toBe('660000');
- });
- it('records qualified inquiries once and restricts lead stages to GHT',async()=>{
-  const body={requestId:randomUUID(),kind:'DEMO',company:'SYNTHETIC Guinea inquiry',contact:'Synthetic prospect',telephone:'+224 600 000 000',email:'prospect@synthetic.test',industry:'retail',companySize:'SMALL',employees:4,establishments:1,plan:'professional',functionalities:['inventory'],message:'Synthetic demo request',language:'fr'};
-  const submit=()=>fetch(`${apiUrl()}/public/commercial/inquiries`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-  expect((await submit()).status).toBe(201);expect((await submit()).status).toBe(201);
-  const list=await call(admin,'GET',`${prefix}/commercial/leads`);expect(list.status).toBe(200);const lead=list.body.find((r:{name:string})=>r.name===body.company);expect(lead.data.stage).toBe('NEW');
-  expect((await call(customer,'GET',`${prefix}/commercial/leads`)).status).toBe(403);
-  expect((await call(admin,'PUT',`${prefix}/commercial/leads/${lead.id}`,{stage:'DEMO_SCHEDULED',reason:'Synthetic commercial follow-up'})).status).toBe(200);
-  expect(await db().businessRecord.count({where:{organizationId:admin.orgId,module:'leads',number:`WEB-${body.requestId}`}})).toBe(1);
- });
- it('uses exact quarterly agreement charges and pins entitlements across default plan edits',async()=>{
-  const quote=await call(admin,'POST',`${prefix}/invoices`,{requestId:randomUUID(),organizationId:companyId,planId,periodMonths:3,monthlyPrice:'100000',discountPercent:'10',discountAmount:'5000',extraUsers:1,extraBranches:1,additionalFeatures:['inventory'],fees:[{description:'Synthetic onboarding',amount:'10000',recurring:false},{description:'Synthetic service',amount:'5000',recurring:true}],promotion:'Synthetic promotion',graceDays:7,reason:'Synthetic custom quarterly agreement'});
-  expect(quote.status,JSON.stringify(quote.body)).toBe(201);expect(quote.body.amount).toBe('760000');
-  const p=await call(customer,'POST',`/billing/invoices/${quote.body.id}/payments`,{requestId:randomUUID(),method:'BANK',reference:`GUINEA-${randomUUID()}`,amount:'760000'});expect(p.status).toBe(201);await upload(customer,p.body.id);
-  expect((await call(finance,'POST',`${prefix}/payments/${p.body.id}/decision`,{action:'VERIFY',reason:'Synthetic actual funds independently verified'})).status).toBe(201);
-  await db().subscriptionPlan.update({where:{id:planId},data:{sixMonthPrice:'60000',entitlements:{features:['documents'],maxUsers:1,maxBranches:1}}});
-  const overview=await call(customer,'GET','/billing');expect(overview.status).toBe(200);expect(overview.body.entitlements).toMatchObject({maxUsers:3,maxBranches:2});expect(overview.body.subscription.agreement.monthlyPrice).toBe('100000');expect(overview.body.entitlements.features).toContain('inventory');expect(overview.body.usage.users).toBeGreaterThan(0);
-  const renewal=await call(admin,'POST',`${prefix}/invoices`,{requestId:randomUUID(),organizationId:companyId,planId,periodMonths:1,graceDays:7,reason:'Synthetic preserved agreement renewal'});expect(renewal.status).toBe(201);expect(renewal.body.snapshot.agreement.monthlyPrice).toBe('100000');expect(renewal.body.amount).toBe('256000');
- });
- it('delivers deduplicated in-app expiry notices with private per-user preferences',async()=>{
-  await db().subscription.update({where:{id:subscriptionId},data:{endsAt:new Date(Date.now()+5*86400000),graceEndsAt:new Date(Date.now()+12*86400000)}});
-  expect((await call(admin,'POST',`${prefix}/commercial/reminders/run`,{})).status).toBe(201);await call(admin,'POST',`${prefix}/commercial/reminders/run`,{});
-  const notices=await call(customer,'GET','/billing/notifications');expect(notices.status).toBe(200);expect(notices.body.notifications.some((n:{name:string})=>n.name==='SUBSCRIPTION_EXPIRING')).toBe(true);expect(new Set(notices.body.notifications.map((n:{id:string})=>n.id)).size).toBe(notices.body.notifications.length);
-  expect((await call(customer,'PUT','/billing/notifications/preferences',{emailEnabled:false})).status).toBe(200);expect((await call(customer,'GET','/billing/notifications')).body.emailEnabled).toBe(false);
- });
- it('requires email opt-in and records actual local provider acceptance',async()=>{
-  const policy=(await call(admin,'GET',`${prefix}/commercial/policy`)).body;
-  await call(admin,'PUT',`${prefix}/commercial/policy`,{...policy,emailEnabled:true,reason:'Synthetic local email provider test'});
-  await call(customer,'PUT','/billing/notifications/preferences',{emailEnabled:true});
-  const run=await call(admin,'POST',`${prefix}/commercial/reminders/run`,{});expect(run.status).toBe(201);expect(run.body.sent).toBeGreaterThan(0);
-  expect(await db().businessRecord.count({where:{organizationId:companyId,module:'notifications',type:'subscription-notice',AND:[{data:{path:['recipientUserId'],equals:customer.userId}},{data:{path:['emailState'],equals:'SENT'}}]}})).toBeGreaterThan(0);
-  await call(customer,'PUT','/billing/notifications/preferences',{emailEnabled:false});
-  await call(admin,'PUT',`${prefix}/commercial/policy`,{...policy,emailEnabled:false,reason:'Restore disabled mail policy after synthetic test'});
- });
+describe('Guinea commercial policy and acquisition', () => {
+  it('supports draft assignment before invoicing and audited expiry adjustment', async () => {
+    const draft = await company('Draft commercial agreement', true);
+    expect(draft.result.body.invoice).toBeNull();
+    const subscription = await db().subscription.findFirstOrThrow({
+      where: { organizationId: draft.result.body.company.id },
+    });
+    expect(subscription.status).toBe('DRAFT');
+    const issued = await call(admin, 'POST', `${prefix}/invoices`, {
+      requestId: randomUUID(),
+      organizationId: subscription.organizationId,
+      planId,
+      periodMonths: 5,
+      graceDays: 0,
+      reason: 'Synthetic custom draft issuance',
+    });
+    expect(issued.status).toBe(201);
+    expect(
+      (await db().subscription.findUniqueOrThrow({ where: { id: subscription.id } })).status,
+    ).toBe('AWAITING_PAYMENT');
+    const adjustment = {
+      requestId: randomUUID(),
+      endsAt: new Date(Date.now() + 120 * 86400000).toISOString(),
+      graceDays: 5,
+      reason: 'Synthetic complimentary extension authorized by GHT',
+    };
+    expect(
+      (
+        await call(
+          customer,
+          'PUT',
+          `${prefix}/commercial/companies/${companyId}/expiration`,
+          adjustment,
+        )
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await call(
+          admin,
+          'PUT',
+          `${prefix}/commercial/companies/${companyId}/expiration`,
+          adjustment,
+        )
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await call(
+          admin,
+          'PUT',
+          `${prefix}/commercial/companies/${companyId}/expiration`,
+          adjustment,
+        )
+      ).status,
+    ).toBe(200);
+    expect(
+      await db().subscriptionHistory.count({
+        where: {
+          subscriptionId,
+          action: 'EXPIRY_ADJUSTED',
+          details: { path: ['requestId'], equals: adjustment.requestId },
+        },
+      }),
+    ).toBe(1);
+  });
+  it('requires explicit GHT approval to publish configured prices and can disable them again', async () => {
+    const policy = await call(admin, 'GET', `${prefix}/commercial/policy`);
+    expect(policy.status).toBe(200);
+    expect(
+      (
+        await call(customer, 'PUT', `${prefix}/commercial/policy`, {
+          ...policy.body,
+          publicPricingEnabled: true,
+          reason: 'Synthetic unauthorized pricing publication',
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await call(admin, 'PUT', `${prefix}/commercial/policy`, {
+          ...policy.body,
+          publicPricingEnabled: true,
+          reason: 'Synthetic explicit pricing publication',
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      (await (await fetch(`${apiUrl()}/public/commercial/catalog`)).json()).publicPricingEnabled,
+    ).toBe(true);
+    await call(admin, 'PUT', `${prefix}/commercial/policy`, {
+      ...policy.body,
+      publicPricingEnabled: false,
+      reason: 'Restore hidden public prices after synthetic test',
+    });
+  });
+  it('keeps all internal prices and payment instructions out of public responses by default', async () => {
+    const response = await fetch(`${apiUrl()}/public/commercial/catalog`);
+    expect(response.status).toBe(200);
+    const data = await response.json();
+    expect(data.publicPricingEnabled).toBe(false);
+    expect(data.plans.map((p: { key: string }) => p.key)).toEqual([
+      'starter',
+      'professional',
+      'business',
+      'enterprise',
+    ]);
+    expect(JSON.stringify(data)).not.toMatch(
+      /monthlyPrice|sixMonthPrice|620 24|instructions|25000|100000/,
+    );
+    expect((await call(customer, 'GET', `${prefix}/commercial/policy`)).status).toBe(403);
+  });
+  it('initializes private default plans without overwriting existing assignments', async () => {
+    expect((await call(admin, 'POST', `${prefix}/commercial/initialize-plans`, {})).status).toBe(
+      201,
+    );
+    const starter = await db().subscriptionPlan.findUniqueOrThrow({ where: { key: 'starter' } });
+    expect(starter.sixMonthPrice.toFixed()).toBe('600000');
+    const professional = await db().subscriptionPlan.findUniqueOrThrow({
+      where: { key: 'professional' },
+    });
+    expect(professional.entitlements).toMatchObject({ maxUsers: 5, maxBranches: 1 });
+    await db().subscriptionPlan.update({
+      where: { id: starter.id },
+      data: { sixMonthPrice: '660000' },
+    });
+    await call(admin, 'POST', `${prefix}/commercial/initialize-plans`, {});
+    expect(
+      (
+        await db().subscriptionPlan.findUniqueOrThrow({ where: { id: starter.id } })
+      ).sixMonthPrice.toFixed(),
+    ).toBe('660000');
+  });
+  it('records qualified inquiries once and restricts lead stages to GHT', async () => {
+    const body = {
+      requestId: randomUUID(),
+      kind: 'DEMO',
+      company: 'SYNTHETIC Guinea inquiry',
+      contact: 'Synthetic prospect',
+      telephone: '+224 600 000 000',
+      email: 'prospect@synthetic.test',
+      industry: 'retail',
+      companySize: 'SMALL',
+      employees: 4,
+      establishments: 1,
+      plan: 'professional',
+      functionalities: ['inventory'],
+      message: 'Synthetic demo request',
+      language: 'fr',
+    };
+    const submit = () =>
+      fetch(`${apiUrl()}/public/commercial/inquiries`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    expect((await submit()).status).toBe(201);
+    expect((await submit()).status).toBe(201);
+    const list = await call(admin, 'GET', `${prefix}/commercial/leads`);
+    expect(list.status).toBe(200);
+    const lead = list.body.find((r: { name: string }) => r.name === body.company);
+    expect(lead.data.stage).toBe('NEW');
+    expect((await call(customer, 'GET', `${prefix}/commercial/leads`)).status).toBe(403);
+    expect(
+      (
+        await call(admin, 'PUT', `${prefix}/commercial/leads/${lead.id}`, {
+          stage: 'DEMO_SCHEDULED',
+          reason: 'Synthetic commercial follow-up',
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      await db().businessRecord.count({
+        where: { organizationId: admin.orgId, module: 'leads', number: `WEB-${body.requestId}` },
+      }),
+    ).toBe(1);
+  });
+  it('uses exact quarterly agreement charges and pins entitlements across default plan edits', async () => {
+    const quote = await call(admin, 'POST', `${prefix}/invoices`, {
+      requestId: randomUUID(),
+      organizationId: companyId,
+      planId,
+      periodMonths: 3,
+      monthlyPrice: '100000',
+      discountPercent: '10',
+      discountAmount: '5000',
+      extraUsers: 1,
+      extraBranches: 1,
+      additionalFeatures: ['inventory'],
+      fees: [
+        { description: 'Synthetic onboarding', amount: '10000', recurring: false },
+        { description: 'Synthetic service', amount: '5000', recurring: true },
+      ],
+      promotion: 'Synthetic promotion',
+      graceDays: 7,
+      reason: 'Synthetic custom quarterly agreement',
+    });
+    expect(quote.status, JSON.stringify(quote.body)).toBe(201);
+    expect(quote.body.amount).toBe('760000');
+    const p = await call(customer, 'POST', `/billing/invoices/${quote.body.id}/payments`, {
+      requestId: randomUUID(),
+      method: 'BANK',
+      reference: `GUINEA-${randomUUID()}`,
+      amount: '760000',
+    });
+    expect(p.status).toBe(201);
+    await upload(customer, p.body.id);
+    expect(
+      (
+        await call(finance, 'POST', `${prefix}/payments/${p.body.id}/decision`, {
+          action: 'VERIFY',
+          reason: 'Synthetic actual funds independently verified',
+        })
+      ).status,
+    ).toBe(201);
+    await db().subscriptionPlan.update({
+      where: { id: planId },
+      data: {
+        sixMonthPrice: '60000',
+        entitlements: { features: ['documents'], maxUsers: 1, maxBranches: 1 },
+      },
+    });
+    const overview = await call(customer, 'GET', '/billing');
+    expect(overview.status).toBe(200);
+    expect(overview.body.entitlements).toMatchObject({ maxUsers: 3, maxBranches: 2 });
+    expect(overview.body.subscription.agreement.monthlyPrice).toBe('100000');
+    expect(overview.body.entitlements.features).toContain('inventory');
+    expect(overview.body.usage.users).toBeGreaterThan(0);
+    const renewal = await call(admin, 'POST', `${prefix}/invoices`, {
+      requestId: randomUUID(),
+      organizationId: companyId,
+      planId,
+      periodMonths: 1,
+      graceDays: 7,
+      reason: 'Synthetic preserved agreement renewal',
+    });
+    expect(renewal.status).toBe(201);
+    expect(renewal.body.snapshot.agreement.monthlyPrice).toBe('100000');
+    expect(renewal.body.amount).toBe('247000');
+  });
+  it('delivers deduplicated in-app expiry notices with private per-user preferences', async () => {
+    await db().subscription.update({
+      where: { id: subscriptionId },
+      data: {
+        endsAt: new Date(Date.now() + 5 * 86400000),
+        graceEndsAt: new Date(Date.now() + 12 * 86400000),
+      },
+    });
+    expect((await call(admin, 'POST', `${prefix}/commercial/reminders/run`, {})).status).toBe(201);
+    await call(admin, 'POST', `${prefix}/commercial/reminders/run`, {});
+    const notices = await call(customer, 'GET', '/billing/notifications');
+    expect(notices.status).toBe(200);
+    expect(
+      notices.body.notifications.some((n: { name: string }) => n.name === 'SUBSCRIPTION_EXPIRING'),
+    ).toBe(true);
+    expect(new Set(notices.body.notifications.map((n: { id: string }) => n.id)).size).toBe(
+      notices.body.notifications.length,
+    );
+    expect(
+      (await call(customer, 'PUT', '/billing/notifications/preferences', { emailEnabled: false }))
+        .status,
+    ).toBe(200);
+    expect((await call(customer, 'GET', '/billing/notifications')).body.emailEnabled).toBe(false);
+  });
+  it('requires email opt-in and records actual local provider acceptance', async () => {
+    const policy = (await call(admin, 'GET', `${prefix}/commercial/policy`)).body;
+    await call(admin, 'PUT', `${prefix}/commercial/policy`, {
+      ...policy,
+      emailEnabled: true,
+      reason: 'Synthetic local email provider test',
+    });
+    await call(customer, 'PUT', '/billing/notifications/preferences', { emailEnabled: true });
+    const run = await call(admin, 'POST', `${prefix}/commercial/reminders/run`, {});
+    expect(run.status).toBe(201);
+    expect(run.body.sent).toBeGreaterThan(0);
+    expect(
+      await db().businessRecord.count({
+        where: {
+          organizationId: companyId,
+          module: 'notifications',
+          type: 'subscription-notice',
+          AND: [
+            { data: { path: ['recipientUserId'], equals: customer.userId } },
+            { data: { path: ['emailState'], equals: 'SENT' } },
+          ],
+        },
+      }),
+    ).toBeGreaterThan(0);
+    await call(customer, 'PUT', '/billing/notifications/preferences', { emailEnabled: false });
+    await call(admin, 'PUT', `${prefix}/commercial/policy`, {
+      ...policy,
+      emailEnabled: false,
+      reason: 'Restore disabled mail policy after synthetic test',
+    });
+  });
+  it('verifies upgrades and downgrades, preserves over-limit users and enforces new capacity', async () => {
+    expect(
+      (
+        await call(
+          admin,
+          'POST',
+          `${prefix}/commercial/companies/${companyId}/invoices/${invoiceId}/void`,
+          { requestId: randomUUID(), reason: 'Synthetic attempt to void a paid invoice' },
+        )
+      ).status,
+    ).toBe(400);
+    const open = await db().subscriptionInvoice.findFirstOrThrow({
+      where: { organizationId: companyId, status: 'OPEN' },
+    });
+    expect(
+      (
+        await call(
+          admin,
+          'POST',
+          `${prefix}/commercial/companies/${companyId}/invoices/${open.id}/void`,
+          { requestId: randomUUID(), reason: 'Replace unpaid offer with approved upgrade' },
+        )
+      ).status,
+    ).toBe(201);
+    async function activatePlan(key: string, monthlyPrice: string) {
+      const plan = await db().subscriptionPlan.findUniqueOrThrow({ where: { key } });
+      const quote = await call(admin, 'POST', `${prefix}/invoices`, {
+        requestId: randomUUID(),
+        organizationId: companyId,
+        planId: plan.id,
+        periodMonths: 1,
+        monthlyPrice,
+        graceDays: 0,
+        reason: 'Synthetic approved plan change',
+      });
+      expect(quote.status, JSON.stringify(quote.body)).toBe(201);
+      const payment = await call(customer, 'POST', `/billing/invoices/${quote.body.id}/payments`, {
+        requestId: randomUUID(),
+        method: 'BANK',
+        reference: `CHANGE-${randomUUID()}`,
+        amount: quote.body.amount,
+      });
+      expect(payment.status).toBe(201);
+      await upload(customer, payment.body.id);
+      expect(
+        (
+          await call(finance, 'POST', `${prefix}/payments/${payment.body.id}/decision`, {
+            action: 'VERIFY',
+            reason: 'Synthetic independent plan-change funds verification',
+          })
+        ).status,
+      ).toBe(201);
+    }
+    await activatePlan('professional', '200');
+    const source = await db().organizationUser.findUniqueOrThrow({
+      where: { organizationId_userId: { organizationId: companyId, userId: customer.userId } },
+      include: { user: true },
+    });
+    for (let i = 0; i < 2; i++) {
+      const user = await db().user.create({
+        data: {
+          email: `capacity.${randomUUID()}@synthetic.test`,
+          firstName: 'Synthetic',
+          lastName: 'Capacity',
+          passwordHash: source.user.passwordHash,
+        },
+      });
+      await db().organizationUser.create({
+        data: { organizationId: companyId, userId: user.id, roleId: source.roleId },
+      });
+    }
+    const before = await db().organizationUser.count({
+      where: { organizationId: companyId, status: 'ACTIVE' },
+    });
+    await activatePlan('starter', '100');
+    expect(
+      await db().organizationUser.count({ where: { organizationId: companyId, status: 'ACTIVE' } }),
+    ).toBe(before);
+    const overview = await call(customer, 'GET', '/billing');
+    expect(overview.body.entitlements.maxUsers).toBe(2);
+    expect(overview.body.usage.users).toBeGreaterThan(2);
+    // A separately authorized dated add-on survives a plan downgrade until GHT revokes it.
+    expect((await call(customer, 'GET', '/inventory/items')).status).toBe(200);
+    const overrides = await db().companyFeatureOverride.findMany({
+      where: { organizationId: companyId, feature: 'inventory', revokedAt: null },
+    });
+    for (const override of overrides)
+      expect(
+        (
+          await call(admin, 'POST', `${prefix}/overrides/${override.id}/revoke`, {
+            enabled: false,
+            reason: 'Synthetic add-on revoked after downgrade',
+          })
+        ).status,
+      ).toBe(201);
+    expect((await call(customer, 'GET', '/inventory/items')).status).toBe(403);
+    const role = await db().role.create({
+      data: {
+        organizationId: companyId,
+        name: `Quota candidate ${randomUUID()}`,
+        permissions: [],
+        dataScope: 'self',
+      },
+    });
+    const invitation = await call(customer, 'POST', '/organization/invitations', {
+      email: `overquota.${randomUUID()}@synthetic.test`,
+      roleId: role.id,
+      branchIds: [],
+    });
+    expect(invitation.status, JSON.stringify(invitation.body)).toBe(403);
+    expect(invitation.body.error.message).toMatch(/users limit/);
+    if (!(await db().branch.count({ where: { organizationId: companyId, isActive: true } })))
+      expect(
+        (
+          await call(customer, 'POST', '/organization/branches', {
+            name: 'Synthetic establishment',
+            code: 'SYNTH',
+            country: 'GN',
+            currency: 'GNF',
+            timezone: 'Africa/Conakry',
+          })
+        ).status,
+      ).toBe(201);
+    const branch = await call(customer, 'POST', '/organization/branches', {
+      name: 'Synthetic over quota',
+      code: 'EXTRA',
+      country: 'GN',
+      currency: 'GNF',
+      timezone: 'Africa/Conakry',
+    });
+    expect(branch.status).toBe(403);
+    expect(branch.body.error.message).toMatch(/branches limit/);
+  });
+  it('keeps historical foreign-currency balances separate from the current GNF agreement', async () => {
+    const legacyPlan = await db().subscriptionPlan.create({
+      data: {
+        key: `legacy-usd-${randomUUID()}`,
+        name: 'SYNTHETIC retained legacy plan',
+        currency: 'USD',
+        sixMonthPrice: '300',
+        entitlements: { features: ['documents', 'sales'], maxUsers: 2, maxBranches: 1 },
+      },
+    });
+    const legacy = await db().subscription.create({
+      data: {
+        organizationId: companyId,
+        planId: legacyPlan.id,
+        periodMonths: 1,
+        status: 'EXPIRED',
+        basePrice: '50',
+        effectivePrice: '50',
+        currency: 'USD',
+        createdAt: new Date('2000-01-01T00:00:00Z'),
+        startsAt: new Date('2000-01-01T00:00:00Z'),
+        endsAt: new Date('2000-02-01T00:00:00Z'),
+      },
+    });
+    await db().subscriptionInvoice.create({
+      data: {
+        organizationId: companyId,
+        subscriptionId: legacy.id,
+        planId: legacyPlan.id,
+        requestId: randomUUID(),
+        requestHash: 'synthetic-historical-fixture',
+        number: `SYNTHETIC-LEGACY-${randomUUID()}`,
+        periodMonths: 1,
+        amount: '50',
+        currency: 'USD',
+        snapshot: { kind: 'invoice', currency: 'USD', total: '50' },
+      },
+    });
+    const current = await db().subscription.findUniqueOrThrow({ where: { id: subscriptionId } });
+    const quote = await call(admin, 'POST', `${prefix}/invoices`, {
+      requestId: randomUUID(),
+      organizationId: companyId,
+      planId: current.planId,
+      periodMonths: 1,
+      graceDays: 0,
+      reason: 'Synthetic current GNF renewal alongside retained USD history',
+    });
+    expect(quote.status).toBe(201);
+    const overview = await call(customer, 'GET', '/billing');
+    expect(overview.status).toBe(200);
+    expect(overview.body.outstandingByCurrency).toEqual([
+      { currency: 'GNF', amount: '100' },
+      { currency: 'USD', amount: '50' },
+    ]);
+    expect(overview.body.outstanding).toBe('100');
+  });
 });
-

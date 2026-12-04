@@ -8,6 +8,7 @@ import { AppModule } from './app.module';
 import { ApiExceptionFilter } from './platform/api-exception.filter';
 import { config } from './platform/config';
 import { logEvent, requestContext } from './platform/logger';
+import { runningRelease } from './platform/release-metadata';
 
 // Local UI dev servers that should always be able to call the API in
 // non-production environments, regardless of what CORS_ORIGINS resolves to.
@@ -44,7 +45,7 @@ async function bootstrap() {
     const document = new DocumentBuilder()
       .setTitle('Operix API')
       .setDescription('Secure multi-tenant business operations API')
-      .setVersion(process.env.OPERIX_VERSION ?? 'dev')
+      .setVersion(runningRelease().version ?? 'unknown')
       .addBearerAuth()
       .addApiKey({ type: 'apiKey', in: 'header', name: 'x-organization-id' }, 'organization')
       .build();
@@ -54,8 +55,8 @@ async function bootstrap() {
   await app.listen(port, '0.0.0.0');
   logEvent('info', 'api_started', {
     port,
-    version: process.env.OPERIX_VERSION ?? 'dev',
-    environment: process.env.NODE_ENV ?? 'development',
+    version: runningRelease().version,
+    environment: runningRelease().environment,
     modules: settings.moduleAllowlist.length ? settings.moduleAllowlist : 'database-defined',
   });
 }

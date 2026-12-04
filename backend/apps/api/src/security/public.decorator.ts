@@ -8,7 +8,8 @@ export const Public = () => SetMetadata(IS_PUBLIC, true);
  */
 export const ACCOUNT_SECURITY = 'operix:accountSecurity';
 export const AccountSecurity = () => SetMetadata(ACCOUNT_SECURITY, true);
-/** Only payment submission/evidence: does not bypass MFA, suspension or RBAC. */
+/** Billing recovery (payments, upgrade requests and own notification preferences).
+ * Does not bypass MFA, suspension or RBAC. */
 export const BILLING_RECOVERY = 'operix:billingRecovery';
 export const BillingRecovery = () => SetMetadata(BILLING_RECOVERY, true);
 export const DOCUMENT_SECURITY = 'operix:documentSecurity';

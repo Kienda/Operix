@@ -1,5 +1,7 @@
 # Controlled commercial launch implementation — 2 December 2026
 
+The subsequent [Guinea commercial update](GUINEA_COMMERCIAL_UPDATE.md) adds the current four-plan offering, private pricing policy, assigned agreements, lead acquisition and subscription notifications. This document retains the earlier implementation snapshot.
+
 This report supplements `OPERIX_SYSTEM_AUDIT.md` and `COMMERCIAL_PLATFORM_20261202.md`. The repository now includes a GHT commercial control plane, independently verified subscription funds, company feature controls, stock-linked sales and expiring document sharing. This is local implementation and verification evidence, not production release approval. The existing production NO-GO remains until the operational and product gaps below are resolved.
 
 ## Feature matrix

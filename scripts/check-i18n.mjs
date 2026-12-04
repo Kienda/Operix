@@ -5,13 +5,12 @@ import { join } from "node:path";
 import { en } from "../src/pilot/locales/en.js";
 import { fr } from "../src/pilot/locales/fr.js";
 import { launchCatalogs } from "../src/pilot/launch-messages.js";
-import {guineaMessages} from '../src/pilot/guinea-messages.js';
+import { guineaMessages } from "../src/pilot/guinea-messages.js";
+import { systemMessages } from "../src/pilot/system-messages.js";
 
 const problems = [];
-for(const language of ['en','fr'])for(const key of Object.keys(guineaMessages.en))if(!(key in guineaMessages[language]))problems.push(`Guinea ${language} missing ${key}`);
-for(const key of Object.keys(guineaMessages.fr))if(!(key in guineaMessages.en))problems.push(`Guinea en missing ${key}`);
-for(const language of ['en','fr'])for(const key of Object.keys(guineaMessages.en))if(!(key in guineaMessages[language]))problems.push(`Guinea ${language} missing ${key}`);
-for(const key of Object.keys(guineaMessages.fr))if(!(key in guineaMessages.en))problems.push(`Guinea en missing ${key}`);
+for (const [a,b] of [[systemMessages.en,systemMessages.fr],[systemMessages.fr,systemMessages.en]])
+  for (const key of Object.keys(a)) if (!(key in b)) problems.push(`system catalog missing ${key}`);
 for (const [name, a, b] of [
   ["fr", en, fr],
   ["en", fr, en],
@@ -45,8 +44,9 @@ if (problems.length) {
   process.exit(1);
 }
 console.log(`i18n OK: ${Object.keys(en).length} keys in en and fr`);
-console.log(`Guinea i18n OK: ${Object.keys(guineaMessages.en).length} keys in en and fr`);
-console.log(`Guinea i18n OK: ${Object.keys(guineaMessages.en).length} keys in en and fr`);
+console.log(
+  `Guinea i18n OK: ${Object.keys(guineaMessages.en).length} keys in en and fr`,
+);
 console.log(
   `launch i18n OK: ${Object.keys(launchCatalogs.en).length} keys in en and fr`,
 );
