@@ -231,28 +231,6 @@
 .px-lp-hero-copy {
   animation: px-rise 0.6s var(--px-ease) both;
 }
-.px-lp-kicker {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  margin: 0 0 22px;
-  padding: 6px 14px 6px 8px;
-  border-radius: 999px;
-  border: 1px solid rgb(255 255 255 / 0.14);
-  background: rgb(255 255 255 / 0.05);
-  color: #e2e8f0;
-  font-size: 13px;
-  font-weight: 500;
-}
-.px-lp-kicker::before {
-  content: "";
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--px-gold);
-  box-shadow: 0 0 0 4px rgb(244 185 66 / 0.18);
-  margin-left: 6px;
-}
 .px-lp-hero h1 {
   margin: 0;
   font-size: clamp(36px, 4.2vw, 52px);

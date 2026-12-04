@@ -68,7 +68,6 @@ export const en = {
   "landing.modulesLink": "Modules",
   "landing.securityLink": "Security",
   "landing.login": "Login",
-  "landing.kicker": "One platform for your entire business",
   "landing.headline1": "Manage everything.",
   "landing.headline2": "Grow everywhere.",
   "landing.lead":

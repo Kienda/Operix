@@ -68,7 +68,6 @@ export const fr = {
   "landing.modulesLink": "Modules",
   "landing.securityLink": "Sécurité",
   "landing.login": "Connexion",
-  "landing.kicker": "Une plateforme pour toute votre entreprise",
   "landing.headline1": "Gérez tout.",
   "landing.headline2": "Développez-vous partout.",
   "landing.lead":
