@@ -5,7 +5,6 @@ import {
   CheckCircle2,
   FileText,
   KeyRound,
-  LayoutDashboard,
   ListTodo,
   LockKeyhole,
   ShieldCheck,
@@ -149,7 +148,6 @@ export default function Landing() {
                 ))}
               </ul>
             </div>
-            <DashboardPreview />
           </div>
         </section>
 
@@ -275,86 +273,5 @@ export default function Landing() {
         </div>
       </footer>
     </div>
-  );
-}
-
-/**
- * A static rendering of the real pilot dashboard layout (same navigation and
- * metric labels). Every figure and task in it is demo data and labelled as such.
- */
-function DashboardPreview() {
-  const nav = [
-    ["nav.dashboard", LayoutDashboard],
-    ["nav.customers", Users],
-    ["nav.quotations", FileText],
-    ["nav.projects", BriefcaseBusiness],
-    ["nav.tasks", ListTodo],
-    ["nav.team", UserCog],
-  ];
-  const metrics = [
-    ["dashboard.metric.customers", "48", Users],
-    ["dashboard.metric.quotations", "7", FileText],
-    ["dashboard.metric.projects", "12", BriefcaseBusiness],
-    ["dashboard.metric.tasks", "23", ListTodo],
-  ];
-  const tasks = [
-    ["landing.preview.task1", "task.status.IN_PROGRESS", "blue"],
-    ["landing.preview.task2", "task.status.PENDING", "amber"],
-    ["landing.preview.task3", "task.status.PENDING", "amber"],
-  ];
-  return (
-    <figure className="px-lp-preview">
-      <div className="px-lp-window" aria-hidden="true">
-        <div className="px-lp-window-bar">
-          <i />
-          <i />
-          <i />
-        </div>
-        <div className="px-lp-app">
-          <div className="px-lp-app-side">
-            <Brand light />
-            <ul>
-              {nav.map(([label, Icon], index) => (
-                <li key={label} className={index === 0 ? "active" : ""}>
-                  <Icon /> {t(label)}
-                </li>
-              ))}
-            </ul>
-          </div>
-          <div className="px-lp-app-main">
-            <div className="px-lp-app-head">
-              <div>
-                <small>{t("landing.preview.workspace")}</small>
-                <b>{t("nav.dashboard")}</b>
-              </div>
-              <span className="px-lp-demo">{t("landing.preview.demo")}</span>
-            </div>
-            <div className="px-lp-app-metrics">
-              {metrics.map(([label, value, Icon]) => (
-                <div key={label}>
-                  <span className="px-lp-app-icon">
-                    <Icon />
-                  </span>
-                  <small>{t(label)}</small>
-                  <strong>{value}</strong>
-                </div>
-              ))}
-            </div>
-            <div className="px-lp-app-card">
-              <b>{t("dashboard.myTasks")}</b>
-              <ul>
-                {tasks.map(([label, status, tone]) => (
-                  <li key={label}>
-                    <span>{t(label)}</span>
-                    <em className={`px-badge px-badge-${tone}`}>{t(status)}</em>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
-        </div>
-      </div>
-      <figcaption>{t("landing.preview.caption")}</figcaption>
-    </figure>
   );
 }
