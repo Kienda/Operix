@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { api } from "../api.js";
 import { lt } from "../launch-i18n.js";
-import { PageHeader, StateView, useResource } from "../ui.jsx";
+import { PageHeader, StateView, useResource, Field } from "../ui.jsx";
 import { DocumentPreview } from "./commercial.jsx";
 import {
   Button,
@@ -18,9 +18,15 @@ import {
   statusText,
 } from "./launch-ui.jsx";
 import "./launch.css";
-import {gt} from '../guinea-i18n.js';
-import {CommercialPolicy,GuineaCommercialAdmin} from '../commercial-acquisition.jsx';
-import AgreementFields from './agreement-fields.jsx';
+import { gt } from "../guinea-i18n.js";
+import { st } from "../system-i18n.js";
+import {
+  CommercialPolicy,
+  GuineaCommercialAdmin,
+} from "../commercial-acquisition.jsx";
+import AgreementFields from "./agreement-fields.jsx";
+import ExpiryControls from "./expiry-controls.jsx";
+import AgreementInvoices from "./agreement-invoices.jsx";
 const root = "/platform/launch";
 const SECTIONS = [
   ["companies", "platform.organizations.view"],
@@ -51,6 +57,7 @@ export default function Platform({ session }) {
         description={lt("launchDescription")}
       />
       <div className="lx-tabs">
+        {has(session, "platform.health.view") && <a className="px-btn px-btn-secondary" href="/admin/system">{st("title")}</a>}
         {sections.map(([key]) => (
           <Button
             key={key}
@@ -60,7 +67,7 @@ export default function Platform({ session }) {
               setDoc(null);
             }}
           >
-            {['policy','leads'].includes(key)?gt(key):lt(key)}
+            {["policy", "leads"].includes(key) ? gt(key) : lt(key)}
           </Button>
         ))}
       </div>
@@ -73,7 +80,11 @@ export default function Platform({ session }) {
           </div>
           <DocumentPreview document={doc} />
         </>
-      ) : section === "policy" ? (<CommercialPolicy/>) : section === "leads" ? (<GuineaCommercialAdmin/>) : section === "companies" ? (
+      ) : section === "policy" ? (
+        <CommercialPolicy />
+      ) : section === "leads" ? (
+        <GuineaCommercialAdmin />
+      ) : section === "companies" ? (
         <Companies session={session} preview={preview} />
       ) : section === "plans" ? (
         <Plans />
@@ -287,6 +298,14 @@ function CompanyForm({ plans, reload }) {
       }}
     >
       <h2>{lt("createCompany")}</h2>
+      <label>
+        <input
+          type="checkbox"
+          checked={form.draft ?? false}
+          onChange={(e) => change("draft", e.target.checked)}
+        />
+        {gt("DRAFT")}
+      </label>
       <div className="px-grid-2">
         <Input
           name="name"
@@ -317,7 +336,10 @@ function CompanyForm({ plans, reload }) {
           }))}
         />
         <Input
-          type="number" min={1} max={120} name="period"
+          type="number"
+          min={1}
+          max={120}
+          name="period"
           value={String(form.periodMonths)}
           onChange={(v) => change("periodMonths", Number(v))}
         />
@@ -404,6 +426,14 @@ function CompanyActions({ company, session, catalog, reload, preview }) {
         </form>
       )}
       <Text name="reason" value={reason} onChange={setReason} />
+      {has(session, "platform.billing.view") &&
+        has(session, "platform.subscriptions.manage") && (
+          <AgreementInvoices
+            companyId={company.id}
+            reason={reason}
+            onSaved={reload}
+          />
+        )}
       {has(session, "platform.modules.manage") && (
         <div className="lx-features">
           {company.enabledModules
@@ -440,7 +470,11 @@ function CompanyActions({ company, session, catalog, reload, preview }) {
                   e.preventDefault();
                   action.run(async () => {
                     const result = await post(`${root}/invoices`, {
-                      ...Object.fromEntries(Object.entries(quote).filter(([,v])=>v!==''&&v!==undefined)),
+                      ...Object.fromEntries(
+                        Object.entries(quote).filter(
+                          ([, v]) => v !== "" && v !== undefined,
+                        ),
+                      ),
                       organizationId: company.id,
                       reason,
                     });
@@ -455,11 +489,22 @@ function CompanyActions({ company, session, catalog, reload, preview }) {
                   <Select
                     name="plan"
                     value={quote.planId}
-                    onChange={(v) => setQuote((q) => ({ ...q, planId: v }))}
+                    onChange={(v) =>
+                      setQuote((q) => ({
+                        requestId: crypto.randomUUID(),
+                        planId: v,
+                        periodMonths: q.periodMonths,
+                        graceDays: q.graceDays,
+                        discountAmount: "0",
+                      }))
+                    }
                     options={plans.map((p) => ({ value: p.id, label: p.name }))}
                   />
                   <Input
-                    type="number" min={1} max={120} name="period"
+                    type="number"
+                    min={1}
+                    max={120}
+                    name="period"
                     value={String(quote.periodMonths)}
                     onChange={(v) =>
                       setQuote((q) => ({ ...q, periodMonths: Number(v) }))
@@ -484,7 +529,14 @@ function CompanyActions({ company, session, catalog, reload, preview }) {
                     }
                   />
                 </div>
-                <AgreementFields quote={quote} setQuote={setQuote}/>
+                <AgreementFields
+                  quote={quote}
+                  setQuote={setQuote}
+                  includedFeatures={
+                    plans.find((p) => p.id === quote.planId)?.entitlements
+                      ?.features ?? []
+                  }
+                />
                 <button
                   className="px-btn px-btn-primary"
                   disabled={action.busy || reason.trim().length < 5}
@@ -537,6 +589,11 @@ function CompanyActions({ company, session, catalog, reload, preview }) {
                   </Button>
                 ))}
               </div>
+              <ExpiryControls
+                company={company}
+                reason={reason}
+                onSaved={reload}
+              />
             </>
           )}
         </>
@@ -571,12 +628,25 @@ function PlansForm({ plans, presets, reload }) {
   const change = (key, value) => setForm((f) => ({ ...f, [key]: value }));
   return (
     <>
-      <Button disabled={action.busy} onClick={()=>action.run(async()=>{await post(`${root}/commercial/initialize-plans`,{});reload();},lt('saved'))}>{gt('initialize')}</Button>
+      <Button
+        disabled={action.busy}
+        onClick={() =>
+          action.run(async () => {
+            await post(`${root}/commercial/initialize-plans`, {});
+            reload();
+          }, lt("saved"))
+        }
+      >
+        {gt("initialize")}
+      </Button>
       <div className="lx-records">
         {plans.map((p) => (
           <div className="lx-record" key={p.id}>
             <b>{p.name}</b>
             <span>{formatMoney(p.sixMonthPrice, p.currency)} / 6</span>
+            <span>
+              {formatMoney(p.monthlyPrice, p.currency)} {gt("perMonth")}
+            </span>
             <Button
               onClick={() =>
                 setForm({
@@ -601,8 +671,8 @@ function PlansForm({ plans, presets, reload }) {
           action.run(async () => {
             await post("/platform/plans", {
               ...form,
-              sixMonthPrice: form.sixMonthPrice,
-              ...(form.monthlyPrice?{monthlyPrice:form.monthlyPrice}:{}),
+              sixMonthPrice: form.monthlyPrice ? undefined : form.sixMonthPrice,
+              monthlyPrice: form.monthlyPrice || undefined,
               twentyFourMonthDiscount: Number(form.twentyFourMonthDiscount),
             });
             reload();
@@ -629,10 +699,22 @@ function PlansForm({ plans, presets, reload }) {
           />
           <Input
             name="sixMonthPrice"
+            required={!form.monthlyPrice}
+            disabled={!!form.monthlyPrice}
             value={form.sixMonthPrice}
             onChange={(v) => change("sixMonthPrice", v)}
             inputMode="decimal"
           />
+          <Field label={gt("monthlyPrice")}>
+            {(p) => (
+              <input
+                {...p}
+                inputMode="decimal"
+                value={form.monthlyPrice ?? ""}
+                onChange={(e) => change("monthlyPrice", e.target.value)}
+              />
+            )}
+          </Field>
           <Input
             name="discount"
             value={form.twentyFourMonthDiscount}
@@ -645,7 +727,7 @@ function PlansForm({ plans, presets, reload }) {
             required={false}
             onChange={(v) => v && change("entitlements", presets[v])}
             options={Object.keys(presets)
-              .filter((k) => !["essential","commerce"].includes(k))
+              .filter((k) => !["essential", "commerce"].includes(k))
               .map((v) => ({
                 value: v,
                 label: v[0].toUpperCase() + v.slice(1),

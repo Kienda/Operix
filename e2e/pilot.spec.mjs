@@ -19,6 +19,7 @@ const pages = {};
 
 async function open(browser, who, viewport) {
   const context = await browser.newContext({ baseURL: env.web, ...(viewport ? { viewport } : {}) });
+  await context.addInitScript(()=>localStorage.setItem('operix.locale','en'));
   const page = await context.newPage();
   watchPage(page, problems);
   pages[who] = page;
@@ -58,9 +59,9 @@ test('public landing leads to sign-in; no public registration exists', async ({ 
   };
   await noRegistration();
 
-  // "Explore modules" stays on the landing page and moves focus.
-  await page.getByRole('button', { name: 'Explore modules' }).click();
-  await expect(page.locator('#px-lp-modules')).toBeFocused();
+  // The quote CTA stays on the landing page and focuses the inquiry form.
+  await page.locator('.px-lp-ctas').getByRole('button', { name: 'Request a quote' }).click();
+  await expect(page.locator('#px-lp-contact')).toBeFocused();
   await expect(page).toHaveURL(/\/$/);
 
   // Keyboard: the header Login action is reachable with Tab and activates with Enter.

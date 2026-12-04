@@ -34,7 +34,11 @@ export type Entitlements = {
 export const PLAN_PRESETS: Record<string, Entitlements> = {
   essential: { features: ['documents', 'sales'], maxUsers: 2, maxBranches: 1 },
   starter: { features: ['documents', 'sales'], maxUsers: 2, maxBranches: 1 },
-  professional: { features: ['documents', 'sales', 'inventory', 'reporting'], maxUsers: 5, maxBranches: 1 },
+  professional: {
+    features: ['documents', 'sales', 'inventory', 'reporting'],
+    maxUsers: 5,
+    maxBranches: 1,
+  },
   commerce: {
     features: ['documents', 'sales', 'cash', 'inventory', 'reporting'],
     maxUsers: 10,
@@ -117,9 +121,15 @@ export function parseEntitlements(raw: unknown): Entitlements | null {
   return { features: [...p.features], maxUsers: p.maxUsers, maxBranches: p.maxBranches };
 }
 /** Assigned terms remain stable when a default plan is edited. */
-export function assignedEntitlements(subscription: { agreement?: unknown; plan: { entitlements: unknown } } | null) {
-  const agreement=subscription?.agreement as {entitlements?:unknown}|null;
-  return parseEntitlements(agreement && Object.hasOwn(agreement,'entitlements') ? agreement.entitlements : subscription?.plan.entitlements);
+export function assignedEntitlements(
+  subscription: { agreement?: unknown; plan: { entitlements: unknown } } | null,
+) {
+  const agreement = subscription?.agreement as { entitlements?: unknown } | null;
+  return parseEntitlements(
+    agreement && Object.hasOwn(agreement, 'entitlements')
+      ? agreement.entitlements
+      : subscription?.plan.entitlements,
+  );
 }
 const PREFIX_FEATURE: Record<string, Feature> = {
   customers: 'sales',

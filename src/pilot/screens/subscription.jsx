@@ -16,7 +16,8 @@ import {
 } from "./launch-ui.jsx";
 import "./launch.css";
 import { DocumentActions } from "./document-tools.jsx";
-import SubscriptionSummary from './subscription-summary.jsx';
+import SubscriptionSummary from "./subscription-summary.jsx";
+import { gt } from "../guinea-i18n.js";
 
 export default function Subscription({ session }) {
   const resource = useResource(() => api("/billing"), []),
@@ -76,10 +77,16 @@ export default function Subscription({ session }) {
             ) : (
               <>
                 <section className="px-card lx-card">
-                  <h2>{data.subscription?.agreement?.planName??data.subscription?.plan.name ?? lt("plan")}</h2>
+                  <h2>
+                    {data.subscription?.agreement?.planName ??
+                      data.subscription?.plan.name ??
+                      lt("plan")}
+                  </h2>
                   <p>
                     {lt("status")}:{" "}
-                    {statusText(data.subscription?.status ?? "—")}
+                    {statusText(
+                      data.lifecycle ?? data.subscription?.status ?? "—",
+                    )}
                   </p>
                   <p>
                     {lt("expiry")}:{" "}
@@ -103,8 +110,8 @@ export default function Subscription({ session }) {
                     <p role="status">{lt("readonly")}</p>
                   )}
                 </section>
+                <SubscriptionSummary data={data} session={session} />
                 <section className="px-card lx-card">
-                  <SubscriptionSummary data={data} session={session}/>
                   <h2>{lt("instructions")}</h2>
                   <p>
                     {data.issuer.company} · {data.issuer.phone} ·{" "}
@@ -209,8 +216,12 @@ export default function Subscription({ session }) {
                     </form>
                   )}
                 {payment && (
-                  <p role="status">
-                    {lt("pending")} · {payment.reference}
+                  <p role="status" className="lx-payment-status">
+                    {statusText(
+                      data.payments.find((p) => p.id === payment.id)?.status ??
+                        payment.status,
+                    )}{" "}
+                    · {payment.reference}
                   </p>
                 )}
                 <section className="px-card lx-card">
@@ -223,8 +234,23 @@ export default function Subscription({ session }) {
                         {formatMoney(p.amount, p.currency)} · {p.reference}
                       </b>
                       <span>
-                        {statusText(p.status)} · {p.method}
+                        {statusText(p.status)} ·{" "}
+                        {lt(
+                          {
+                            BANK: "bank",
+                            CASH: "cash",
+                            ORANGE_MONEY: "orangeMoney",
+                          }[p.method] ?? p.method,
+                        )}
                       </span>
+                      <time dateTime={p.createdAt}>
+                        {gt("recordedAt")}: {p.createdAt.slice(0, 10)}
+                      </time>
+                      {p.verifiedAt && (
+                        <time dateTime={p.verifiedAt}>
+                          {gt("verifiedAt")}: {p.verifiedAt.slice(0, 10)}
+                        </time>
+                      )}
                       <div className="lx-tabs">
                         {p.evidence.map((ev) => (
                           <Button

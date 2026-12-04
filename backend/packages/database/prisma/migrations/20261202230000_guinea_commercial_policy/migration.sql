@@ -1,3 +1,4 @@
+ALTER TYPE "SubscriptionStatus" ADD VALUE IF NOT EXISTS 'DRAFT';
 ALTER TABLE "Subscription" ADD COLUMN "agreement" JSONB;
 ALTER TABLE "PlatformBillingSettings" ADD COLUMN "publicPricingEnabled" BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE "PlatformBillingSettings" ADD COLUMN "commercial" JSONB NOT NULL DEFAULT '{}';

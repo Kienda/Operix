@@ -12,7 +12,10 @@ import {
   Res,
 } from '@nestjs/common';
 import {
-  ArrayMaxSize, ArrayUnique, IsArray, ValidateNested,
+  ArrayMaxSize,
+  ArrayUnique,
+  IsArray,
+  ValidateNested,
   IsBoolean,
   IsDateString,
   IsIn,
@@ -45,7 +48,7 @@ import {
 import { validLogo } from '../workflows/document-templates';
 import { SubscriptionBillingService } from './subscription-billing.service';
 import { DecimalInput, money } from '../workflows/decimal';
-import {commercialPolicy} from './commercial-policy';
+import { commercialPolicy } from './commercial-policy';
 
 class SettingsDto {
   @IsObject() issuer!: Record<string, unknown>;
@@ -53,9 +56,9 @@ class SettingsDto {
   @IsString() @MinLength(5) @MaxLength(1000) reason!: string;
 }
 class AgreementFeeDto {
- @IsString() @MinLength(2) @MaxLength(160) description!:string;
- @DecimalInput(2) amount!:string;
- @IsBoolean() recurring!:boolean;
+  @IsString() @MinLength(2) @MaxLength(160) description!: string;
+  @DecimalInput(2) amount!: string;
+  @IsBoolean() recurring!: boolean;
 }
 export class SubscriptionQuoteDto {
   @IsUUID() organizationId!: string;
@@ -63,13 +66,23 @@ export class SubscriptionQuoteDto {
   @IsUUID() requestId!: string;
   @IsInt() @Min(1) @Max(120) periodMonths!: number;
   @IsOptional() @DecimalInput(2) discountAmount?: string;
-  @IsOptional() @DecimalInput(2,true) monthlyPrice?:string;
-  @IsOptional() @DecimalInput(2) discountPercent?:string;
-  @IsOptional() @IsInt() @Min(0) @Max(10000) extraUsers?:number;
-  @IsOptional() @IsInt() @Min(0) @Max(1000) extraBranches?:number;
-  @IsOptional() @IsArray() @ArrayMaxSize(11) @ArrayUnique() @IsIn(FEATURES,{each:true}) additionalFeatures?:string[];
-  @IsOptional() @IsArray() @ArrayMaxSize(20) @ValidateNested({each:true}) @Type(()=>AgreementFeeDto) fees?:AgreementFeeDto[];
-  @IsOptional() @IsString() @MaxLength(200) promotion?:string;
+  @IsOptional() @DecimalInput(2, true) monthlyPrice?: string;
+  @IsOptional() @DecimalInput(2) discountPercent?: string;
+  @IsOptional() @IsInt() @Min(0) @Max(10000) extraUsers?: number;
+  @IsOptional() @IsInt() @Min(0) @Max(1000) extraBranches?: number;
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(11)
+  @ArrayUnique()
+  @IsIn(FEATURES, { each: true })
+  additionalFeatures?: string[];
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => AgreementFeeDto)
+  fees?: AgreementFeeDto[];
+  @IsOptional() @IsString() @MaxLength(200) promotion?: string;
   @IsString() @MinLength(5) @MaxLength(1000) reason!: string;
   @IsInt() @Min(0) @Max(90) graceDays!: number;
 }
@@ -495,11 +508,7 @@ export class LaunchBillingController {
     });
     return {
       readiness: FEATURE_READINESS,
-      effective: await effectiveEntitlements(
-        this.db,
-        id,
-        assignedEntitlements(subscription),
-      ),
+      effective: await effectiveEntitlements(this.db, id, assignedEntitlements(subscription)),
       overrides: await this.db.companyFeatureOverride.findMany({
         where: { organizationId: id },
         orderBy: { createdAt: 'desc' },
@@ -629,7 +638,8 @@ export class LaunchBillingController {
     @Req() req: AuthenticatedRequest,
   ) {
     return serializable(this.db, async (tx) => {
-      await this.billing.control(req.auth, tx);
+      const settings = await this.billing.control(req.auth, tx);
+      const configuredTrialDays = body.trialDays ?? commercialPolicy(settings.commercial).trialDays;
       const sub = await tx.subscription.findUnique({ where: { id } });
       if (!sub) throw new NotFoundException('Subscription not found');
       const replay = await tx.subscriptionHistory.findFirst({
@@ -648,7 +658,7 @@ export class LaunchBillingController {
       let endsAt = sub.endsAt;
       if (body.action === 'TRIAL') {
         if (
-          !body.trialDays ||
+          !configuredTrialDays ||
           sub.startsAt ||
           (await tx.subscriptionHistory.count({
             where: { organizationId: sub.organizationId, action: 'TRIAL_GRANTED' },
@@ -656,7 +666,7 @@ export class LaunchBillingController {
         )
           throw new BadRequestException('A trial is only available once before activation');
         status = 'TRIAL';
-        endsAt = new Date(Date.now() + body.trialDays * 86400000);
+        endsAt = new Date(Date.now() + configuredTrialDays * 86400000);
       } else if (body.action === 'SUSPEND') status = 'SUSPENDED';
       else if (body.action === 'CANCEL') status = 'CANCELLED';
       else {
@@ -685,6 +695,7 @@ export class LaunchBillingController {
             action: body.action,
             reason: body.reason,
             trialDays: body.trialDays ?? null,
+            appliedTrialDays: body.action === 'TRIAL' ? configuredTrialDays : null,
           },
         },
       });
@@ -760,24 +771,94 @@ export class CustomerBillingController {
       orderBy: { createdAt: 'desc' },
       include: { evidence: { select: { id: true, mimeType: true, size: true } } },
     });
-    const [users,establishments,openTotal,verifiedOpen,options,history,fullSubscription]=await Promise.all([
-      this.db.organizationUser.count({where:{organizationId:req.auth.organizationId,status:'ACTIVE'}}),
-      this.db.branch.count({where:{organizationId:req.auth.organizationId,isActive:true}}),
-      this.db.subscriptionInvoice.aggregate({where:{organizationId:req.auth.organizationId,status:'OPEN'},_sum:{amount:true}}),
-      this.db.subscriptionPayment.aggregate({where:{organizationId:req.auth.organizationId,status:'VERIFIED',invoice:{status:'OPEN'}},_sum:{amount:true}}),
-      this.db.subscriptionPlan.findMany({where:{isActive:true,key:{in:['starter','professional','business','enterprise']}},select:{id:true,key:true,name:true}}),
-      this.db.subscriptionHistory.findMany({where:{organizationId:req.auth.organizationId},take:100,orderBy:{createdAt:'desc'},select:{action:true,toStatus:true,createdAt:true}}),
-      this.db.subscription.findFirst({where:{organizationId:req.auth.organizationId},orderBy:{createdAt:'desc'},include:{plan:true}})
-    ]);
-    const enabled=await effectiveEntitlements(this.db,req.auth.organizationId,assignedEntitlements(fullSubscription));
-    const policy=commercialPolicy(settings.commercial);
+    const [users, establishments, balances, options, history, fullSubscription] = await Promise.all(
+      [
+        this.db.organizationUser.count({
+          where: { organizationId: req.auth.organizationId, status: 'ACTIVE' },
+        }),
+        this.db.branch.count({
+          where: { organizationId: req.auth.organizationId, isActive: true },
+        }),
+        this.db.$transaction(
+          [
+            this.db.subscriptionInvoice.groupBy({
+              by: ['currency'],
+              orderBy: { currency: 'asc' },
+              where: { organizationId: req.auth.organizationId, status: 'OPEN' },
+              _sum: { amount: true },
+            }),
+            this.db.subscriptionPayment.groupBy({
+              by: ['currency'],
+              orderBy: { currency: 'asc' },
+              where: {
+                organizationId: req.auth.organizationId,
+                status: 'VERIFIED',
+                invoice: { status: 'OPEN' },
+              },
+              _sum: { amount: true },
+            }),
+          ],
+          { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+        ),
+        this.db.subscriptionPlan.findMany({
+          where: {
+            isActive: true,
+            key: { in: ['starter', 'professional', 'business', 'enterprise'] },
+          },
+          select: { id: true, key: true, name: true },
+        }),
+        this.db.subscriptionHistory.findMany({
+          where: { organizationId: req.auth.organizationId },
+          take: 100,
+          orderBy: { createdAt: 'desc' },
+          select: { action: true, toStatus: true, createdAt: true },
+        }),
+        this.db.subscription.findFirst({
+          where: { organizationId: req.auth.organizationId },
+          orderBy: { createdAt: 'desc' },
+          include: { plan: true },
+        }),
+      ],
+    );
+    const outstandingByCurrency = balances[0].map((row) => ({
+      currency: row.currency,
+      amount: (row._sum?.amount ?? new Prisma.Decimal(0))
+        .sub(balances[1].find((p) => p.currency === row.currency)?._sum?.amount ?? 0)
+        .toFixed(),
+    }));
+    const enabled = await effectiveEntitlements(
+      this.db,
+      req.auth.organizationId,
+      assignedEntitlements(fullSubscription),
+    );
+    const policy = commercialPolicy(settings.commercial);
+    let lifecycle: string = subscription?.status ?? 'DRAFT';
+    if (
+      subscription &&
+      ['ACTIVE', 'TRIAL', 'EXPIRING_SOON'].includes(subscription.status) &&
+      subscription.endsAt
+    ) {
+      const remaining = subscription.endsAt.getTime() - Date.now();
+      if (remaining <= 0)
+        lifecycle =
+          (subscription.graceEndsAt ?? subscription.endsAt).getTime() > Date.now()
+            ? 'GRACE_PERIOD'
+            : 'EXPIRED';
+      else if (remaining <= 14 * 86400000) lifecycle = 'EXPIRING';
+    }
     return {
       issuer: settings.issuer,
       instructions: settings.instructions,
       subscription,
-      usage:{users,establishments},entitlements:enabled,
-      outstanding:(openTotal._sum.amount??new Prisma.Decimal(0)).sub(verifiedOpen._sum.amount??0).toFixed(),
-      upgradeOptions:options,history,supportEmail:policy.supportEmail,
+      usage: { users, establishments },
+      entitlements: enabled,
+      lifecycle,
+      outstanding:
+        outstandingByCurrency.find((row) => row.currency === subscription?.currency)?.amount ?? '0',
+      outstandingByCurrency,
+      upgradeOptions: options,
+      history,
+      supportEmail: policy.supportEmail,
       invoices,
       payments: payments.map((p) => ({ ...this.billing.publicPayment(p), evidence: p.evidence })),
       upcomingExpiry:

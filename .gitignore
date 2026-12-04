@@ -72,3 +72,6 @@ playwright-report/
 test-results/
 # Generated only during approved immutable image publication
 /deploy/images.json
+/deploy/build-metadata.json
+/deploy/release-events.json
+e2e/.system-journal.json

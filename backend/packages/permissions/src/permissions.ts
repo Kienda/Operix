@@ -48,20 +48,6 @@ export const PERMISSION_DEFINITIONS: readonly PermissionDefinition[] = [
     ['platform.collections.record', 'Record agent cash collections', true],
     ['platform.collections.view_own', 'View own cash collections and remittance status'],
     ['platform.entitlements.manage', 'Manage dated company feature overrides', true],
-    ['platform.billing.view', 'View GHT subscription billing and revenue'],
-    [
-      'platform.billing.configure',
-      'Configure official GHT subscription payment instructions',
-      true,
-    ],
-    [
-      'platform.billing.verify',
-      'Independently verify subscription funds and reconcile agent cash',
-      true,
-    ],
-    ['platform.collections.record', 'Record agent cash collections', true],
-    ['platform.collections.view_own', 'View own cash collections and remittance status'],
-    ['platform.entitlements.manage', 'Manage dated company feature overrides', true],
     ['platform.organizations.view', 'View tenant organizations'],
     ['platform.organizations.create', 'Create a tenant organization', true],
     ['platform.organizations.update', 'Update tenant organization records', true],
@@ -81,8 +67,6 @@ export const PERMISSION_DEFINITIONS: readonly PermissionDefinition[] = [
 
   // -------------------------------------------------------------------- core
   ...define(MODULE.CORE, [
-    ['billing.view', 'View the company subscription invoices and receipts'],
-    ['billing.submit', 'Submit manual subscription payments and evidence'],
     ['billing.view', 'View the company subscription invoices and receipts'],
     ['billing.submit', 'Submit manual subscription payments and evidence'],
     ['organization.view', 'View organization profile and settings'],

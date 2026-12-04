@@ -7,7 +7,9 @@ export function calculateSubscriptionPrice(
   currency = 'USD',
 ) {
   if (
-    !Number.isInteger(periodMonths) || periodMonths<1 || periodMonths>120 ||
+    !Number.isInteger(periodMonths) ||
+    periodMonths < 1 ||
+    periodMonths > 120 ||
     !['USD', 'EUR', 'GNF'].includes(currency) ||
     !/^\d{1,16}(\.\d{1,2})?$/.test(String(sixMonthPrice)) ||
     !/^\d{1,3}(\.\d{1,2})?$/.test(String(twentyFourMonthDiscount)) ||

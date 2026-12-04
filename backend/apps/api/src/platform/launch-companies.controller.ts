@@ -14,6 +14,7 @@ import {
 } from '@nestjs/common';
 import {
   IsInt,
+  IsOptional,
   Min,
   Max,
   IsBoolean,
@@ -37,8 +38,10 @@ import { BUSINESS_PROFILES } from './business-profiles';
 import { parseEntitlements } from './entitlements';
 import { actionMail, MailService } from './mail.service';
 import { config } from './config';
+import { commercialPolicy } from './commercial-policy';
 
 class CompanyDto {
+  @IsOptional() @IsBoolean() draft?: boolean;
   @IsUUID() requestId!: string;
   @IsString() @MinLength(2) @MaxLength(120) name!: string;
   @IsString() @Matches(/^[a-z0-9]+(?:-[a-z0-9]+)*$/) @MaxLength(80) slug!: string;
@@ -90,6 +93,7 @@ export class LaunchCompaniesController {
             status: true,
             endsAt: true,
             graceEndsAt: true,
+            agreement: true,
             plan: { select: { id: true, name: true } },
           },
         },
@@ -207,11 +211,17 @@ export class LaunchCompaniesController {
             organizationId: company.id,
             planId: plan.id,
             periodMonths: body.periodMonths,
-            agreement: {planName:plan.name,entitlements:plan.entitlements,amount:'0',currency:plan.currency,periodMonths:body.periodMonths},
+            agreement: {
+              planName: plan.name,
+              entitlements: plan.entitlements,
+              amount: '0',
+              currency: plan.currency,
+              periodMonths: body.periodMonths,
+            },
             basePrice: '0',
             effectivePrice: '0',
             currency: plan.currency,
-            status: 'AWAITING_PAYMENT',
+            status: body.draft ? 'DRAFT' : 'AWAITING_PAYMENT',
           },
         });
         const invitation = await tx.invitation.create({
@@ -225,14 +235,16 @@ export class LaunchCompaniesController {
             expiresAt: new Date(Date.now() + 7 * 86400000),
           },
         });
-        const invoice = await this.billing.invoiceTx(tx, req.auth, {
-          organizationId: company.id,
-          planId: plan.id,
-          periodMonths: body.periodMonths,
-          requestId: body.requestId,
-          graceDays: 0,
-          reason: 'Initial subscription assigned by GHT during controlled onboarding',
-        });
+        const invoice = body.draft
+          ? null
+          : await this.billing.invoiceTx(tx, req.auth, {
+              organizationId: company.id,
+              planId: plan.id,
+              periodMonths: body.periodMonths,
+              requestId: body.requestId,
+              graceDays: commercialPolicy(settings.commercial).graceDays,
+              reason: 'Initial subscription assigned by GHT during controlled onboarding',
+            });
         await this.billing.audit(
           tx,
           req.auth,

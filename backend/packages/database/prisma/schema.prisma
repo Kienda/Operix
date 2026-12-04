@@ -14,6 +14,7 @@ enum OrganizationStatus {
   ARCHIVED
 }
 enum SubscriptionStatus {
+  DRAFT
   TRIAL
   AWAITING_PAYMENT
   PENDING_VERIFICATION

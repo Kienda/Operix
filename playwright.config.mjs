@@ -8,7 +8,7 @@ const channel = process.env.CI
 export default defineConfig({
   testDir: "e2e",
   testMatch: /.*\.spec\.mjs/,
-  testIgnore: ["**/commercial.spec.mjs", "**/launch.spec.mjs"],
+  testIgnore: ["**/commercial.spec.mjs", "**/launch.spec.mjs", "**/system.spec.mjs"],
   globalSetup: "./e2e/global-setup.mjs",
   fullyParallel: false,
   workers: 1,

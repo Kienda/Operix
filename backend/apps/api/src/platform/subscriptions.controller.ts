@@ -9,7 +9,17 @@ import {
   Post,
   Req,
 } from '@nestjs/common';
-import { IsInt, IsIn, IsNumber, IsObject, IsOptional, IsString, IsUUID, Max, Min } from 'class-validator';
+import {
+  IsInt,
+  IsIn,
+  IsNumber,
+  IsObject,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Max,
+  Min,
+} from 'class-validator';
 import { DatabaseService } from './database.module';
 import { RequirePermissions } from '../security/permissions.decorator';
 import type { AuthenticatedRequest } from '../security/request-context';
@@ -66,23 +76,33 @@ export class SubscriptionsController {
   @Get('plans')
   async plans(@Req() req: AuthenticatedRequest) {
     await this.control(req);
-    const plans=await this.db.subscriptionPlan.findMany({ orderBy: { name: 'asc' } });
-    return plans.map(p=>({...p,monthlyPrice:p.sixMonthPrice.div(6).toDecimalPlaces(p.currency==='GNF'?0:2).toFixed()}));
+    const plans = await this.db.subscriptionPlan.findMany({ orderBy: { name: 'asc' } });
+    return plans.map((p) => ({
+      ...p,
+      monthlyPrice: p.sixMonthPrice
+        .div(6)
+        .toDecimalPlaces(p.currency === 'GNF' ? 0 : 2)
+        .toFixed(),
+    }));
   }
 
   @RequirePermissions('platform.plans.manage')
   @Post('plans')
   async plan(@Body() body: PlanDto, @Req() req: AuthenticatedRequest) {
     await this.control(req);
-    const {monthlyPrice,...fields}=body;
-    const price=monthlyPrice===undefined?money(body.sixMonthPrice,body.currency):money(monthlyPrice,body.currency).mul(6);
+    const { monthlyPrice, ...fields } = body;
+    const price =
+      monthlyPrice === undefined
+        ? money(body.sixMonthPrice, body.currency)
+        : money(monthlyPrice, body.currency).mul(6);
     const entitlements = parseEntitlements(body.entitlements)!;
     return this.db.$transaction(async (tx) => {
       const row = await tx.subscriptionPlan.upsert({
         where: { key: body.key },
-        update: { ...fields,sixMonthPrice:price, entitlements },
+        update: { ...fields, sixMonthPrice: price, entitlements },
         create: {
-          ...fields,sixMonthPrice:price,
+          ...fields,
+          sixMonthPrice: price,
           entitlements,
           twentyFourMonthDiscount: body.twentyFourMonthDiscount ?? 10,
         },
@@ -123,6 +143,8 @@ export class SubscriptionsController {
     if (body.amountReceived !== undefined || body.paymentMethod || body.paymentReference)
       throw new BadRequestException('Record subscription funds against a GHT subscription invoice');
     const plan = await this.db.subscriptionPlan.findUniqueOrThrow({ where: { id: body.planId } });
+    if (!plan.isActive || !parseEntitlements(plan.entitlements))
+      throw new BadRequestException('An active, explicitly configured plan is required');
     if (body.amountReceived != null) money(body.amountReceived, plan.currency);
     const {
       basePrice,
@@ -138,7 +160,14 @@ export class SubscriptionsController {
       const subscription = await tx.subscription.create({
         data: {
           ...body,
-          agreement: {planName:plan.name,entitlements:plan.entitlements,amount:effectivePrice,currency:plan.currency,periodMonths:body.periodMonths},
+          agreement: {
+            source: 'legacy-assignment',
+            planName: plan.name,
+            entitlements: plan.entitlements,
+            amount: effectivePrice,
+            currency: plan.currency,
+            periodMonths: body.periodMonths,
+          },
           basePrice,
           discountPercent: discount,
           effectivePrice,

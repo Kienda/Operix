@@ -12,8 +12,8 @@ import { DatabaseService } from './database.module';
 import { serializable } from './transaction';
 import { nextNumber } from './numbering';
 import { priceAgreement, type AgreementInput } from './commercial-policy';
-import {FEATURE_READINESS} from './entitlements';
-import {subscriptionNotice} from './subscription-notice';
+import { FEATURE_READINESS } from './entitlements';
+import { subscriptionNotice } from './subscription-notice';
 import { money } from '../workflows/decimal';
 import { documentBrand, template } from '../workflows/document-templates';
 import type { AuthContext } from '../security/request-context';
@@ -122,15 +122,60 @@ export class SubscriptionBillingService {
     const plan = await tx.subscriptionPlan.findUnique({ where: { id: input.planId } });
     if (!plan?.isActive || !plan.entitlements)
       throw new BadRequestException('An active, explicitly configured plan is required');
-    if(input.additionalFeatures?.some(key=>!FEATURE_READINESS[key as keyof typeof FEATURE_READINESS]?.implemented))throw new BadRequestException('Additional modules must be implemented and globally available');
-    if(input.additionalFeatures?.length&&await tx.platformFeatureRelease.count({where:{key:{in:input.additionalFeatures},enabled:false}}))throw new BadRequestException('Additional module is globally unavailable');
-    const previousAgreement=jsonObject(subscription.agreement);
-    const renewal=subscription.planId===input.planId&&previousAgreement.monthlyPrice;
-    const terms=renewal?{...previousAgreement,...Object.fromEntries(Object.entries(input).filter(([,value])=>value!==undefined))}:input;
-    const pricingPlan=renewal?{...plan,entitlements:previousAgreement.baseEntitlements??previousAgreement.entitlements}:plan;
-    const priced = priceAgreement(pricingPlan,terms as AgreementInput,renewal?{...jsonObject(settings.commercial),...jsonObject(previousAgreement.rates)}:settings.commercial);
-    const {amount,discount}=priced;
-    const listPrice=priced.subtotal;
+    if (
+      input.additionalFeatures?.some(
+        (key) => !FEATURE_READINESS[key as keyof typeof FEATURE_READINESS]?.implemented,
+      )
+    )
+      throw new BadRequestException(
+        'Additional modules must be implemented and globally available',
+      );
+    if (
+      input.additionalFeatures?.length &&
+      (await tx.platformFeatureRelease.count({
+        where: { key: { in: input.additionalFeatures }, enabled: false },
+      }))
+    )
+      throw new BadRequestException('Additional module is globally unavailable');
+    const previousAgreement = jsonObject(subscription.agreement);
+    const renewal =
+      subscription.planId === input.planId &&
+      (previousAgreement.monthlyPrice || previousAgreement.source === 'legacy-assignment');
+    const terms = renewal
+      ? {
+          ...previousAgreement,
+          ...Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined)),
+        }
+      : input;
+    if (renewal && input.fees === undefined && Array.isArray(previousAgreement.fees))
+      terms.fees = previousAgreement.fees.filter((f) => jsonObject(f).recurring === true);
+    if (renewal && input.monthlyPrice === undefined) delete terms.monthlyPrice;
+    if (
+      renewal &&
+      previousAgreement.source === 'legacy-assignment' &&
+      input.discountPercent === undefined
+    )
+      terms.discountPercent = '0';
+    const pricingPlan = renewal
+      ? {
+          ...plan,
+          sixMonthPrice: previousAgreement.monthlyPrice
+            ? new Prisma.Decimal(String(previousAgreement.monthlyPrice)).mul(6)
+            : new Prisma.Decimal(String(previousAgreement.amount))
+                .div(Number(previousAgreement.periodMonths))
+                .mul(6),
+          entitlements: previousAgreement.baseEntitlements ?? previousAgreement.entitlements,
+        }
+      : plan;
+    const priced = priceAgreement(
+      pricingPlan,
+      terms as AgreementInput,
+      renewal
+        ? { ...jsonObject(settings.commercial), ...jsonObject(previousAgreement.rates) }
+        : settings.commercial,
+    );
+    const { amount, discount } = priced;
+    const listPrice = priced.subtotal;
     const business = jsonObject(jsonObject(company.settings).business);
     const brand = documentBrand({
       name: String(jsonObject(settings.issuer).company),
@@ -154,7 +199,7 @@ export class SubscriptionBillingService {
       listPrice: listPrice.toFixed(),
       discount: discount.toFixed(),
       agreementReason: input.reason,
-      agreement: {...priced.agreement,planName:plan.name},
+      agreement: { ...priced.agreement, planName: plan.name },
       plan: { id: plan.id, name: plan.name, entitlements: plan.entitlements },
       items: [
         {
@@ -182,7 +227,16 @@ export class SubscriptionBillingService {
         snapshot,
       },
     });
-    if(!subscription.startsAt && subscription.status==='AWAITING_PAYMENT')await tx.subscription.update({where:{id:subscription.id},data:{agreement:snapshot.agreement as unknown as Prisma.InputJsonObject,basePrice:amount,effectivePrice:amount}});
+    if (!subscription.startsAt && ['DRAFT', 'AWAITING_PAYMENT'].includes(subscription.status))
+      await tx.subscription.update({
+        where: { id: subscription.id },
+        data: {
+          status: 'AWAITING_PAYMENT',
+          agreement: snapshot.agreement as unknown as Prisma.InputJsonObject,
+          basePrice: amount,
+          effectivePrice: amount,
+        },
+      });
     await this.audit(tx, ctx, 'SUBSCRIPTION_INVOICE_ISSUED', 'subscription-invoice', invoice.id, {
       companyId: company.id,
       amount: amount.toFixed(),
@@ -323,6 +377,7 @@ export class SubscriptionBillingService {
     currency: string;
     status: string;
     createdAt: Date;
+    verifiedAt?: Date | null;
     collectorId: string | null;
     collectionReceiptNumber: string | null;
     receiptNumber: string | null;
@@ -337,6 +392,7 @@ export class SubscriptionBillingService {
       currency: row.currency,
       status: row.status,
       createdAt: row.createdAt,
+      verifiedAt: row.verifiedAt ?? null,
       collectorId: row.collectorId,
       collectionReceiptNumber: row.collectionReceiptNumber,
       receiptNumber: row.receiptNumber,
@@ -455,7 +511,7 @@ export class SubscriptionBillingService {
         });
         if (decision.count !== 1) throw new RetryBillingDecision();
         const verified = await tx.subscriptionPayment.findUniqueOrThrow({ where: { id } });
-        await subscriptionNotice(tx,company.id,'PAYMENT_CONFIRMED',`payment-${id}`,ctx.userId);
+        await subscriptionNotice(tx, company.id, 'PAYMENT_CONFIRMED', `payment-${id}`, ctx.userId);
         if (paid.equals(invoice.amount)) {
           const now = new Date(),
             base = subscription.endsAt && subscription.endsAt > now ? subscription.endsAt : now;
@@ -464,7 +520,13 @@ export class SubscriptionBillingService {
             where: { id: subscription.id },
             data: {
               planId: invoice.planId,
-              agreement: (jsonObject(invoice.snapshot).agreement ?? {planName:jsonObject(jsonObject(invoice.snapshot).plan).name,entitlements:jsonObject(jsonObject(invoice.snapshot).plan).entitlements,amount:invoice.amount.toFixed(),currency:invoice.currency,periodMonths:invoice.periodMonths}) as Prisma.InputJsonObject,
+              agreement: (jsonObject(invoice.snapshot).agreement ?? {
+                planName: jsonObject(jsonObject(invoice.snapshot).plan).name,
+                entitlements: jsonObject(jsonObject(invoice.snapshot).plan).entitlements,
+                amount: invoice.amount.toFixed(),
+                currency: invoice.currency,
+                periodMonths: invoice.periodMonths,
+              }) as Prisma.InputJsonObject,
               status: 'ACTIVE',
               periodMonths: invoice.periodMonths,
               currency: invoice.currency,
@@ -486,7 +548,15 @@ export class SubscriptionBillingService {
             data: { status: 'PAID', activatedAt: now },
           });
           await tx.organization.update({ where: { id: company.id }, data: { status: 'ACTIVE' } });
-          await subscriptionNotice(tx,company.id,subscription.planId===invoice.planId?'SUBSCRIPTION_ACTIVATED':'SUBSCRIPTION_CHANGED',`activation-${invoice.id}`,ctx.userId);
+          await subscriptionNotice(
+            tx,
+            company.id,
+            subscription.planId === invoice.planId
+              ? 'SUBSCRIPTION_ACTIVATED'
+              : 'SUBSCRIPTION_CHANGED',
+            `activation-${invoice.id}`,
+            ctx.userId,
+          );
           await tx.subscriptionHistory.create({
             data: {
               organizationId: company.id,
@@ -500,7 +570,13 @@ export class SubscriptionBillingService {
                 paymentId: id,
                 endsAt: endsAt.toISOString(),
                 planId: invoice.planId,
-              agreement: (jsonObject(invoice.snapshot).agreement ?? {planName:jsonObject(jsonObject(invoice.snapshot).plan).name,entitlements:jsonObject(jsonObject(invoice.snapshot).plan).entitlements,amount:invoice.amount.toFixed(),currency:invoice.currency,periodMonths:invoice.periodMonths}) as Prisma.InputJsonObject,
+                agreement: (jsonObject(invoice.snapshot).agreement ?? {
+                  planName: jsonObject(jsonObject(invoice.snapshot).plan).name,
+                  entitlements: jsonObject(jsonObject(invoice.snapshot).plan).entitlements,
+                  amount: invoice.amount.toFixed(),
+                  currency: invoice.currency,
+                  periodMonths: invoice.periodMonths,
+                }) as Prisma.InputJsonObject,
               },
             },
           });
