@@ -119,7 +119,6 @@ export default function Landing() {
         <section className="px-lp-hero" aria-labelledby="px-lp-title">
           <div className="px-lp-wrap px-lp-hero-grid">
             <div className="px-lp-hero-copy">
-              <p className="px-lp-kicker">{t("landing.kicker")}</p>
               <h1 id="px-lp-title">
                 <span>{gt("title")}</span>
                 <span className="px-lp-accent">{gt("tagline")}</span>
