@@ -1,0 +1,110 @@
+.lx-tabs {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 16px 0;
+}
+.lx-card {
+  padding: 24px;
+  margin: 20px 0;
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.lx-card h2,
+.lx-card h3,
+.lx-card p {
+  margin: 0;
+}
+.lx-card textarea {
+  width: 100%;
+  padding: 12px;
+  border: 1px solid #b8c7cc;
+  border-radius: 8px;
+  color: #123044;
+  background: white;
+}
+.lx-pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.lx-records {
+  display: grid;
+  gap: 12px;
+}
+.lx-record {
+  border: 1px solid #dbe4e9;
+  border-radius: 10px;
+  padding: 16px;
+  display: grid;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+.lx-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+.lx-check input {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+.lx-features {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px;
+}
+.lx-notice {
+  background: #fff5d9;
+  border: 1px solid #e2c56b;
+  border-radius: 8px;
+  padding: 16px;
+}
+.lx-upload {
+  display: grid;
+  gap: 12px;
+}
+.lx-table-wrap {
+  overflow: auto;
+}
+.lx-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.lx-table th,
+.lx-table td {
+  padding: 12px;
+  border-bottom: 1px solid #dbe4e9;
+  text-align: left;
+  vertical-align: top;
+}
+.lx-muted {
+  color: #60727d;
+}
+.lx-table small {
+  display: block;
+  margin-top: 6px;
+}
+.lx-card button:disabled {
+  cursor: not-allowed;
+}
+.lx-card input[type="file"] {
+  max-width: 100%;
+}
+@media (max-width: 600px) {
+  .lx-card {
+    padding: 16px;
+  }
+  .lx-tabs .px-btn {
+    min-height: 44px;
+  }
+  .lx-table th,
+  .lx-table td {
+    padding: 8px;
+  }
+  .lx-card .px-grid-2 {
+    grid-template-columns: 1fr;
+  }
+}

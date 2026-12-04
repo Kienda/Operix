@@ -25,13 +25,15 @@ project = ("operix-release-selected-smoke" if args.images_file else
            "operix-support-image-smoke" if candidate_mode else "operix-image-smoke")
 with tempfile.TemporaryDirectory(prefix="operix-smoke-") as directory:
     target = Path(directory) / "runtime"
+    release_state = Path(directory) / "release-state"
+    release_state.mkdir()
     secret = {k: secrets.token_hex(48) for k in ["DB_ADMIN_PASSWORD", "DB_MIGRATE_PASSWORD", "DB_APP_PASSWORD", "REDIS_PASSWORD", "JWT_ACCESS_SECRET"]}
     secret.update(SMTP_USER="smoke-only", SMTP_PASSWORD=secrets.token_hex(32))
     prepare.prepare(secret, target)
     env = {**os.environ, "ECR_REGISTRY": "local", "IMAGE_TAG": os.environ.get("SMOKE_TAG", "test"),
            "RELEASE_SHA": "a" * 40, "SECRETS_DIR": str(target),
            "APP_URL": "https://operix.globalhightech.com", "MAIL_FROM": "test@operix.test",
-           "SMTP_HOST": "unused.invalid", "OPERIX_HTTP_PORT": "18081"}
+           "SMTP_HOST": "unused.invalid", "OPERIX_HTTP_PORT": "18081", "RELEASE_STATE_DIR": str(release_state)}
     env.update({name.upper() + "_IMAGE": image for name, image in selected.items()})
     command = ["docker", "compose", "-p", project, "-f", str(ROOT / "deploy/compose.yml")]
 
@@ -54,11 +56,23 @@ with tempfile.TemporaryDirectory(prefix="operix-smoke-") as directory:
                         break
             except OSError:
                 time.sleep(.25)
-        for path in ["/healthz", "/api/v1/health", "/api/v1/health/live", "/", "/tasks/direct-link"]:
+        for path in ["/healthz", "/api/v1/health", "/api/v1/health/live", "/ready", "/version", "/", "/tasks/direct-link"]:
             with urllib.request.urlopen("http://127.0.0.1:18081" + path, timeout=10) as response:
                 assert response.status == 200, path
         with urllib.request.urlopen("http://127.0.0.1:18081/api/v1/health") as response:
             assert json.load(response)["database"] == "connected"
+        with urllib.request.urlopen("http://127.0.0.1:18081/version") as response:
+            version = json.load(response)
+            assert set(version) == {"version"} and version["version"], "Public version projection is not minimal"
+        observer_spec=importlib.util.spec_from_file_location('observer',ROOT/'deploy/scripts/sync-release-catalog.py')
+        observer=importlib.util.module_from_spec(observer_spec)
+        observer_spec.loader.exec_module(observer)
+        observer.observe_services(release_state/'health.json',project)
+        observations=json.loads((release_state/'health.json').read_text())
+        assert observations['services']['frontend']=='operational', observations
+        assert observations['services']['redis']=='operational', observations
+        assert observations['services']['workers']=='notConfigured', observations
+        assert observations['migrationStatus']=='current', observations
         # A fresh deployment must contain no seed identities or business data.
         result = compose("exec", "-T", "postgres", "psql", "-U", "operix_admin", "-d", "operix", "-Atc",
                          'SELECT (SELECT count(*) FROM "User") + (SELECT count(*) FROM "Organization")', capture=True)

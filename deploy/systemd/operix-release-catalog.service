@@ -1,0 +1,15 @@
+[Unit]
+Description=Refresh trusted Operix release publication catalog
+After=network-online.target
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/operix/staging.env
+ExecStart=/usr/bin/flock -n /opt/ght/apps/operix/deploy.lock /usr/bin/python3 /opt/ght/apps/operix/current/deploy/scripts/sync-release-catalog.py
+TimeoutStartSec=30
+User=root
+UMask=0022
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/opt/ght/apps/operix/release-state /opt/ght/apps/operix/deploy.lock

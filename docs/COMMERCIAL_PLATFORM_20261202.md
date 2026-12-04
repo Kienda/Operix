@@ -1,5 +1,7 @@
 # Operix commercial platform: incremental audit and implementation
 
+Later controlled-launch work and current verification are documented in [CONTROLLED_LAUNCH_20261202.md](CONTROLLED_LAUNCH_20261202.md). The phase status and blockers below describe this earlier baseline.
+
 Date: December 2, 2026 (America/New_York). This is an incremental Phase 1 delivery, **not acceptance of the complete requested platform or permission to enable financial production use**. Phase 1 remains open; Phases 2–4 have not been expanded by this change.
 
 ## Architecture audit and preservation

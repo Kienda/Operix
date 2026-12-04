@@ -6,6 +6,7 @@ WORKDIR /build/backend
 COPY backend/ ./
 RUN pnpm install --frozen-lockfile
 RUN pnpm build --force
+RUN node -e "require('fs').writeFileSync('/build/migrations.json',JSON.stringify(require('fs').readdirSync('packages/database/prisma/migrations').filter(n=>/^\\d{14}_/.test(n))))"
 # deploy --legacy supports this repository's non-injected workspace packages.
 RUN pnpm --filter @operix/api deploy --legacy --prod /out/api \
     && pnpm --filter @operix/worker deploy --legacy --prod /out/worker
@@ -50,6 +51,11 @@ RUN --network=none --mount=from=runtime-packages,target=/packages,readonly \
 # Entrypoints and Compose health checks invoke `node` by name.
 ENV PATH=/usr/local/bin:/usr/bin:/bin NODE_ENV=production SEED_DEMO_DATA=false
 COPY deploy/docker/runtime-env.cjs /opt/operix/runtime-env.cjs
+# Release identity is declared after the package layer so it never invalidates it.
+ARG OPERIX_RELEASE_METADATA
+ENV OPERIX_RELEASE_METADATA=$OPERIX_RELEASE_METADATA OPERIX_MIGRATION_MANIFEST=/opt/operix/migrations.json
+LABEL com.operix.release=$OPERIX_RELEASE_METADATA
+COPY --from=build /build/migrations.json /opt/operix/migrations.json
 USER 65532:65532
 
 FROM base AS api

@@ -4,6 +4,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import unittest
 from unittest.mock import patch
@@ -163,7 +164,7 @@ class ImageReleaseContracts(unittest.TestCase):
 
     def test_release_status_explains_skips_without_credentials(self):
         workflow = (ROOT / ".github/workflows/operix.yml").read_text()
-        status = workflow.split("  release-status:", 1)[1]
+        status = re.split(r"\n  [a-z-]+:\n", workflow.split("\n  release-status:\n", 1)[1], maxsplit=1)[0]
         for name in ("OPERIX_AWS_ENABLED", "OPERIX_SUPPORT_PUBLICATION_APPROVED", "OPERIX_STAGING_DEPLOY_ENABLED"):
             self.assertIn(f"vars.{name}", status)
         for forbidden in ("id-token", "configure-aws-credentials", "secrets.", "environment:", "aws "):

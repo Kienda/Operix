@@ -70,6 +70,7 @@ async function capture(page, name) {
 for (const [layout, width, height] of [['desktop', 1365, 900], ['mobile', 390, 844]]) {
   test.describe(layout, () => {
     test.beforeEach(async ({ page }) => {
+      await page.addInitScript(()=>localStorage.setItem('operix.locale','en'));
       await page.setViewportSize({ width, height });
       await page.emulateMedia({ reducedMotion: 'reduce' });
     });

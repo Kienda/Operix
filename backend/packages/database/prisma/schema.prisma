@@ -14,6 +14,7 @@ enum OrganizationStatus {
   ARCHIVED
 }
 enum SubscriptionStatus {
+  DRAFT
   TRIAL
   AWAITING_PAYMENT
   PENDING_VERIFICATION
@@ -87,6 +88,12 @@ model Organization {
   subscriptions Subscription[]
   subscriptionHistory SubscriptionHistory[]
   numberSequences NumberSequence[]
+  subscriptionInvoices SubscriptionInvoice[]
+  subscriptionPayments SubscriptionPayment[]
+  featureOverrides CompanyFeatureOverride[]
+  platformBillingSettings PlatformBillingSettings?
+  collectionAgents CollectionAgent[]
+  documentShares DocumentShare[]
 }
 
 /// Atomic per-tenant document numbering (customers, projects, tasks, quotations).
@@ -112,6 +119,7 @@ model SubscriptionPlan {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   subscriptions Subscription[]
+  billingInvoices SubscriptionInvoice[]
 }
 
 model Subscription {
@@ -123,6 +131,7 @@ model Subscription {
   basePrice Decimal @db.Decimal(18,2)
   discountPercent Decimal @default(0) @db.Decimal(5,2)
   effectivePrice Decimal @db.Decimal(18,2)
+  agreement Json?
   currency String
   startsAt DateTime?
   endsAt DateTime?
@@ -138,6 +147,8 @@ model Subscription {
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   plan SubscriptionPlan @relation(fields: [planId], references: [id], onDelete: Restrict)
   history SubscriptionHistory[]
+  billingInvoices SubscriptionInvoice[]
+  @@unique([organizationId, id])
   @@index([organizationId, status, endsAt])
 }
 
@@ -198,6 +209,7 @@ model User {
   sessions Session[]
   auditLogs AuditLog[]
   passwordResetTokens PasswordResetToken[]
+  collectionAgent CollectionAgent?
 }
 
 model PasswordResetToken {
@@ -219,6 +231,7 @@ model Invitation {
   roleId String @db.Uuid
   branchIds String[] @default([])
   invitedBy String @db.Uuid
+  billingOnboarding Boolean @default(false)
   expiresAt DateTime
   acceptedAt DateTime?
   revokedAt DateTime?
@@ -234,6 +247,7 @@ model OrganizationUser {
   userId String @db.Uuid
   roleId String? @db.Uuid
   assignedRoles MembershipRole[]
+  sharedDocuments DocumentShare[]
   customerId String? @db.Uuid
   employeeId String? @db.Uuid
   branchIds String[] @default([])
@@ -477,4 +491,145 @@ model MembershipRole {
   role Role @relation(fields: [organizationId, roleId], references: [organizationId, id], onDelete: Restrict)
   @@id([membershipId, roleId])
   @@index([organizationId, roleId])
+}
+
+/// GHT's commercial control plane. Never used for a tenant's operational ledger.
+model PlatformBillingSettings {
+  id String @id @default("ght")
+  organizationId String @unique @db.Uuid
+  issuer Json
+  instructions Json @default("{}")
+  publicPricingEnabled Boolean @default(false)
+  commercial Json @default("{}")
+  updatedBy String @db.Uuid
+  updatedAt DateTime @updatedAt
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+}
+
+model PlatformFeatureRelease {
+  key String @id
+  enabled Boolean @default(false)
+  reason String
+  updatedBy String @db.Uuid
+  updatedAt DateTime @updatedAt
+}
+
+model CompanyFeatureOverride {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  requestId String @unique @db.Uuid
+  feature String
+  enabled Boolean
+  configuration Json @default("{}")
+  reason String
+  startsAt DateTime
+  expiresAt DateTime
+  createdBy String @db.Uuid
+  createdAt DateTime @default(now())
+  revokedAt DateTime?
+  revokedBy String? @db.Uuid
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  @@index([organizationId, feature, startsAt, expiresAt])
+}
+
+model CollectionAgent {
+  userId String @id @db.Uuid
+  organizationId String @db.Uuid
+  active Boolean @default(true)
+  registeredBy String @db.Uuid
+  updatedAt DateTime @updatedAt
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  payments SubscriptionPayment[]
+}
+
+model SubscriptionInvoice {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  subscriptionId String @db.Uuid
+  planId String @db.Uuid
+  requestId String @unique @db.Uuid
+  requestHash String
+  number String @unique
+  periodMonths Int
+  graceDays Int @default(0)
+  amount Decimal @db.Decimal(18,2)
+  currency String
+  status String @default("OPEN")
+  snapshot Json
+  issuedAt DateTime @default(now())
+  activatedAt DateTime?
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  subscription Subscription @relation(fields: [organizationId, subscriptionId], references: [organizationId, id], onDelete: Restrict)
+  plan SubscriptionPlan @relation(fields: [planId], references: [id], onDelete: Restrict)
+  payments SubscriptionPayment[]
+  @@unique([organizationId, id])
+  @@index([organizationId, issuedAt])
+}
+
+model SubscriptionPayment {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  invoiceId String @db.Uuid
+  requestId String @unique @db.Uuid
+  requestHash String
+  method String
+  reference String
+  amount Decimal @db.Decimal(18,2)
+  currency String
+  status String @default("PENDING")
+  recordedBy String @db.Uuid
+  collectorId String? @db.Uuid
+  createdAt DateTime @default(now())
+  verifiedBy String? @db.Uuid
+  verifiedAt DateTime?
+  decisionReason String?
+  remittanceReference String?
+  collectionReceiptNumber String? @unique
+  collectionSnapshot Json?
+  receiptNumber String? @unique
+  receiptSnapshot Json?
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  invoice SubscriptionInvoice @relation(fields: [organizationId, invoiceId], references: [organizationId, id], onDelete: Restrict)
+  collector CollectionAgent? @relation(fields: [collectorId], references: [userId], onDelete: Restrict)
+  evidence SubscriptionEvidence[]
+  @@unique([method, reference])
+  @@unique([organizationId, id])
+  @@index([organizationId, status, createdAt])
+  @@index([collectorId, status])
+}
+
+model SubscriptionEvidence {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  paymentId String @db.Uuid
+  mimeType String
+  size Int
+  sha256 String
+  ciphertext Bytes
+  iv Bytes
+  tag Bytes
+  uploadedBy String @db.Uuid
+  createdAt DateTime @default(now())
+  payment SubscriptionPayment @relation(fields: [organizationId, paymentId], references: [organizationId, id], onDelete: Restrict)
+  @@unique([paymentId, sha256])
+  @@index([organizationId, paymentId])
+}
+
+model DocumentShare {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  tokenHash String @unique
+  kind String
+  resourceId String @db.Uuid
+  recipientUserId String? @db.Uuid
+  visibility String @default("RECIPIENT")
+  snapshot Json
+  createdBy String @db.Uuid
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+  revokedAt DateTime?
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  recipient OrganizationUser? @relation(fields: [organizationId, recipientUserId], references: [organizationId, userId], onDelete: Restrict)
+  @@index([organizationId, createdBy, createdAt])
 }

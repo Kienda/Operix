@@ -9,7 +9,12 @@ import { JwtService } from '@nestjs/jwt';
 import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
 import { DatabaseService } from '../platform/database.module';
-import { ACCOUNT_SECURITY, IS_PUBLIC } from './public.decorator';
+import {
+  ACCOUNT_SECURITY,
+  BILLING_RECOVERY,
+  DOCUMENT_SECURITY,
+  IS_PUBLIC,
+} from './public.decorator';
 import { REQUIRED_PERMISSIONS } from './permissions.decorator';
 import type { AuthenticatedRequest, AuthContext } from './request-context';
 import { requirePermissions, resolveAuthorization } from './authorization';
@@ -27,6 +32,11 @@ export class AccessGuard implements CanActivate {
     const targets = [context.getHandler(), context.getClass()];
     if (this.reflector.getAllAndOverride<boolean>(IS_PUBLIC, targets)) return true;
     const accountSecurity = !!this.reflector.getAllAndOverride<boolean>(ACCOUNT_SECURITY, targets);
+    const billingRecovery = !!this.reflector.getAllAndOverride<boolean>(BILLING_RECOVERY, targets);
+    const documentSecurity = !!this.reflector.getAllAndOverride<boolean>(
+      DOCUMENT_SECURITY,
+      targets,
+    );
     const req = context.switchToHttp().getRequest<Request>();
     const token = req.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
     if (!token) throw new UnauthorizedException('Bearer token required');
@@ -73,7 +83,12 @@ export class AccessGuard implements CanActivate {
       });
       if (subscription) {
         const restricted = subscriptionReadOnly(subscription);
-        if (restricted && !['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
+        if (
+          restricted &&
+          !billingRecovery &&
+          !documentSecurity &&
+          !['GET', 'HEAD', 'OPTIONS'].includes(req.method)
+        ) {
           throw new ForbiddenException('Subscription is restricted; workspace access is read-only');
         }
       }

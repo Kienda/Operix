@@ -67,6 +67,32 @@ aws ecr get-login-password --region us-east-1 | docker login --username AWS --pa
 compose config --quiet
 compose --profile release pull api web migrate "${EDGE[@]}"
 compose pull postgres redis
+# This directory contains non-secret, runner-generated events only. It is mounted
+# read-only in the API; application accounts cannot manufacture release history.
+install -d -m 0755 "$BASE/release-state"
+JOURNAL="$BASE/release-state/journal.json"
+METADATA="$RELEASE/deploy/build-metadata.json"
+JOURNAL_TOOL="$RELEASE/deploy/scripts/release-journal.py"
+export OPERIX_DEPLOY_ATTEMPT
+OPERIX_DEPLOY_ATTEMPT="$(date -u +%Y%m%dT%H%M%SZ)-$$"
+# Releases published before the journal existed (possible rollback targets) carry no
+# journal tooling; their deployments simply record nothing.
+journal() {
+  [[ -f $JOURNAL_TOOL && -f $METADATA ]] || return 0
+  python3 "$JOURNAL_TOOL" "$JOURNAL" "$METADATA" "$@"
+}
+journal deployment started --merge "$RELEASE/deploy/release-events.json"
+DEPLOYMENT_SUCCEEDED=false
+DEPLOYMENT_ROLLBACK=none
+finish_deployment() {
+  local result=$?
+  if [[ $DEPLOYMENT_SUCCEEDED != true ]]; then
+    journal deployment failed --rollback "$DEPLOYMENT_ROLLBACK" || true
+  fi
+  rm -rf -- "$DOCKER_CONFIG"
+  exit "$result"
+}
+trap finish_deployment EXIT
 if [[ $2 == deploy && $SUPPORT_CHANGE == refresh ]]; then
   # Approved same-contract refresh: maintenance, verified backup from the CURRENT
   # databases, then recreate only postgres/redis on their existing volumes.
@@ -104,8 +130,11 @@ if [[ $2 == deploy ]]; then
 fi
 if ! { compose up -d --no-deps --wait --wait-timeout 180 api web &&
   curl --fail --silent --max-time 10 "http://127.0.0.1:$OPERIX_HTTP_PORT/healthz" >/dev/null &&
-  curl --fail --silent --max-time 10 "http://127.0.0.1:$OPERIX_HTTP_PORT/api/v1/health" >/dev/null; }; then
+  curl --fail --silent --max-time 10 "http://127.0.0.1:$OPERIX_HTTP_PORT/api/v1/health" >/dev/null &&
+  { [[ ! -f $RELEASE/deploy/scripts/verify-runtime.py ]] ||
+    python3 "$RELEASE/deploy/scripts/verify-runtime.py" "$METADATA" "$OPERIX_HTTP_PORT"; }; }; then
   if rollback_compatible; then
+    DEPLOYMENT_ROLLBACK=requested
     IMAGE_TAG=$(basename "$PREVIOUS")
     RELEASE_SHA=${IMAGE_TAG:0:40}
     SECRETS_DIR="$PREVIOUS/runtime"
@@ -114,6 +143,7 @@ if ! { compose up -d --no-deps --wait --wait-timeout 180 api web &&
     operix_load_images
     [[ $(python3 "$RELEASE/deploy/scripts/support-storage.py" check "$RELEASE/deploy/images.json" "$BASE/support-storage.json") == unchanged ]]
     compose up -d --no-deps --wait --wait-timeout 180 api web "${EDGE[@]}"
+    DEPLOYMENT_ROLLBACK=restored
     echo 'New release failed health checks; previous application images restored.' >&2
   else
     compose stop "${EDGE[@]}" web api
@@ -125,4 +155,15 @@ fi
 [[ ${#EDGE[@]} == 0 ]] || compose up -d --no-deps "${EDGE[@]}"
 if [[ -n $PREVIOUS && $PREVIOUS != "$RELEASE" ]]; then ln -sfn "$PREVIOUS" "$BASE/previous"; fi
 ln -sfn "$RELEASE" "$BASE/current"
+# Operix-only observer. Installation is part of the separately approved deployment.
+if [[ -f $RELEASE/deploy/systemd/operix-release-catalog.timer ]]; then
+  install -m 0644 "$RELEASE/deploy/systemd/operix-release-catalog.service" /etc/systemd/system/operix-release-catalog.service
+  install -m 0644 "$RELEASE/deploy/systemd/operix-release-catalog.timer" /etc/systemd/system/operix-release-catalog.timer
+  systemctl daemon-reload
+  systemctl enable --now operix-release-catalog.timer
+fi
+# A timestamp is written only after migration, checks, exposure and observer setup succeed.
+[[ $2 != rollback ]] || DEPLOYMENT_ROLLBACK=restored
+journal deployment succeeded --verification passed --rollback "$DEPLOYMENT_ROLLBACK"
+DEPLOYMENT_SUCCEEDED=true
 echo "Operix restricted staging healthy: $1"
