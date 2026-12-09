@@ -60,7 +60,7 @@ setInterval(() => {
 /** Buckets whose per-identity budget is shared by every client IP. */
 const CROSS_IP_BUCKETS = new Set(['login', 'password-reset']);
 
-const identityOf =(req: Request) => {
+const identityOf = (req: Request) => {
   const body = (req.body ?? {}) as Record<string, unknown>;
   const raw = [body.email, body.token, body.refreshToken].find((v) => typeof v === 'string') as
     string | undefined;

@@ -39,7 +39,8 @@ async function main() {
     await db.$transaction(
       async (tx: Prisma.TransactionClient) => {
         const organization = await tx.organization.findUnique({ where: { slug: ORG_SLUG } });
-        if (!organization) throw new Error(`Organization ${ORG_SLUG} not found; run bootstrap-pilot`);
+        if (!organization)
+          throw new Error(`Organization ${ORG_SLUG} not found; run bootstrap-pilot`);
         const user = await tx.user.findUnique({ where: { email } });
         const member = user
           ? await tx.organizationUser.findUnique({
@@ -105,7 +106,9 @@ async function main() {
             where: { userId: user.id, organizationId: organization.id, activeRoleId: role.id },
             data: { activeRoleId: null },
           });
-          plan.push(removed.count ? `Revoked ${role.name} from ${email}` : `${email} did not hold it`);
+          plan.push(
+            removed.count ? `Revoked ${role.name} from ${email}` : `${email} did not hold it`,
+          );
         } else {
           await tx.membershipRole.upsert({
             where: { membershipId_roleId: { membershipId: member.id, roleId: role.id } },
