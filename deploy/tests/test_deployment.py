@@ -117,7 +117,7 @@ class DeploymentContracts(unittest.TestCase):
         self.assertTrue(config["networks"]["queue"]["internal"])
         self.assertIn("worker-disabled", services["worker"]["profiles"])
         self.assertEqual(services["api"]["environment"]["SEED_DEMO_DATA"], "false")
-        self.assertEqual(services["api"]["environment"]["OPERIX_MODULE_ALLOWLIST"], "core,crm,sales,projects")
+        self.assertEqual(services["api"]["environment"]["OPERIX_MODULE_ALLOWLIST"], "core,crm,sales,projects,platform")
         self.assertNotIn("edge", config["networks"])
         # The gateway passes X-Forwarded-For through; trusting more than one hop lets a client
         # choose the address used for rate limiting and audit.

@@ -31,7 +31,8 @@ const BRANCHES = [
   { code: 'US', name: 'GHT USA', country: 'US', currency: 'USD', timezone: 'America/New_York' },
   { code: 'GN', name: 'GHT Guinea', country: 'GN', currency: 'GNF', timezone: 'Africa/Conakry' },
 ];
-const MFA_REQUIRED = ['ght_owner', 'ght_admin'];
+// platform_super_admin is granted separately by grant-platform-admin; keep its MFA on re-runs.
+const MFA_REQUIRED = ['ght_owner', 'ght_admin', 'platform_super_admin'];
 const BOOTSTRAP_ACTOR = '00000000-0000-0000-0000-000000000000';
 
 function arg(name: string) {
