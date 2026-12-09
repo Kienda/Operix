@@ -20,6 +20,8 @@ class ReleaseJournalTests(unittest.TestCase):
             self.assertTrue(all(e['metadata']['deployedAt'] is None for e in events))
             journal.append(path, self.metadata(), 'deployment', 'succeeded', 'passed')
             self.assertEqual(json.loads(path.read_text())['events'][0]['verification'], 'passed')
+            self.assertIsNone(json.loads(path.read_text())['syncedAt'])
+            self.assertEqual(len(list((path.parent/'events').glob('*.json'))),4)
     def test_invalid_identity_and_runtime_timestamp_are_rejected(self):
         for override in [dict(commitSha='b'*40), dict(deployedAt='2026-12-03T01:00:00Z'), dict(releaseId='latest')]:
             with self.assertRaises(ValueError): journal.validate_metadata({**self.metadata(), **override})

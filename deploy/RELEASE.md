@@ -23,18 +23,21 @@ OIDC role trusts only its own environment.
 ## Pipeline
 
 1. Merge a reviewed PR into `main`. The push starts *Operix verify, package and restricted staging*.
-2. `verify`, `security` and `images` must all succeed. Vulnerability scans fail on any HIGH/CRITICAL.
-3. `publish` builds, scans, smoke-tests and pushes the images. It reads them back by digest, writes
+2. Push runs verification jobs only. To publish, run the workflow manually on `main` with `publish` selected; select
+   `deploy` as well to request staging. Each environment still requires its separate approval.
+3. `verify`, `security` and `images` must all succeed. Vulnerability scans fail on any HIGH/CRITICAL.
+4. `publish` builds, scans, smoke-tests and pushes the images. It reads them back by digest, writes
    `deploy/images.json` and uploads `operix/releases/<sha>-<run>-<attempt>.tar.gz`.
-4. `staging` runs the fixed SSM document on the instance. `deploy.sh` takes a backup, migrates,
+5. `staging` runs the fixed SSM document on the instance. `deploy.sh` takes a backup, migrates,
    starts the new release and health-checks it, and updates `current`/`previous`.
-5. The `release-status` job writes a table to the run summary. It shows every gate, its value and
+6. The `release-status` job writes a table to the run summary. It shows every gate, its value and
    the published release, and raises a **Publish skipped** warning that names the unmet gates.
 
 ## Manual entry point
 
 Run the same workflow from *Actions → Operix verify, package and restricted staging → Run workflow*
-on `main` (`workflow_dispatch`). It runs every gate again; nothing is skipped. To deploy an already
+on `main` (`workflow_dispatch`). Select `publish` to publish and additionally `deploy` to deploy.
+It runs every verification gate again; nothing is skipped. To deploy an already
 published run, re-run only its `staging` job. Its `publish` outputs are reused, so no images are rebuilt.
 
 ## Supporting-image (Postgres/Redis) changes

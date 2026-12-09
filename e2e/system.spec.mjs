@@ -47,8 +47,8 @@ test.beforeAll(async () => {
     });
     if (key === "admin")
       await db.platformBillingSettings.upsert({
-        where: {id:'ght'},
-        update: {organizationId:org.id,updatedBy:user.id},
+        where: { id: "ght" },
+        update: { organizationId: org.id, updatedBy: user.id },
         create: {
           id: "ght",
           organizationId: org.id,
@@ -201,6 +201,18 @@ test("ordinary company users see only the version and cannot open diagnostics", 
   page,
 }) => {
   await login(page, "owner", "en");
+  const scripts = await page.evaluate(() =>
+    performance
+      .getEntriesByType("resource")
+      .map((resource) => resource.name)
+      .filter((name) => new URL(name).pathname.endsWith(".js")),
+  );
+  expect(scripts.length).toBeGreaterThan(0);
+  for (const url of scripts) {
+    const source = await (await page.request.get(url)).text();
+    expect(source).not.toContain("a".repeat(40));
+    expect(source).not.toContain("2026-12-03T00:00:00Z");
+  }
   await expect(page.locator(".px-version")).toHaveText(
     /^Operix v\d+\.\d+\.\d+$/,
   );

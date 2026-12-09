@@ -1,0 +1,504 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "REVIEW ONLY: new isolated encrypted Operix production foundation. No app bootstrap, secret access, existing-resource changes or DNS cutover.",
+  "Metadata": {
+    "Scope": "Create a separate stack only; never apply to operix-staging",
+    "VerifiedAmiOwner": "099720109477",
+    "VerifiedAmiDate": "2026-10-17",
+    "Region": "us-east-1",
+    "ExpectedAccount": "471112967488",
+    "SSMPermissionsReference": "https://docs.aws.amazon.com/systems-manager/latest/userguide/getting-started-create-iam-instance-profile.html",
+    "RetentionWarning": "Instance, encrypted root data and backup bucket retained; termination protected. Decommissioning requires a separate reviewed plan."
+  },
+  "Parameters": {
+    "UbuntuAmiId": {
+      "Type": "AWS::EC2::Image::Id",
+      "Default": "ami-02a9cdd4e98bc3c78",
+      "Description": "Verified Canonical Ubuntu24.04 x86_64 image; reverify owner099720109477 before create"
+    },
+    "InstanceType": {
+      "Type": "String",
+      "Default": "t3.large",
+      "AllowedValues": [
+        "t3.large",
+        "t3.xlarge"
+      ],
+      "Description": "Initial capacity proposal only; standard CPU credits, load acceptance required before customer use"
+    },
+    "RootVolumeGiB": {
+      "Type": "Number",
+      "Default": 100,
+      "MinValue": 50,
+      "MaxValue": 1000
+    },
+    "StorageKmsKey": {
+      "Type": "String",
+      "Default": "alias/aws/ebs",
+      "AllowedPattern": "alias/aws/ebs|arn:aws:kms:us-east-1:471112967488:key/[a-f0-9-]{36}",
+      "Description": "Explicit encryption key; AWS-managed EBS key by default. Dedicated CMK requires separate policy review."
+    }
+  },
+  "Resources": {
+    "ProductionVpc": {
+      "Type": "AWS::EC2::VPC",
+      "Properties": {
+        "CidrBlock": "10.74.0.0/16",
+        "EnableDnsSupport": true,
+        "EnableDnsHostnames": true,
+        "Tags": [
+          {
+            "Key": "Project",
+            "Value": "Operix"
+          },
+          {
+            "Key": "Environment",
+            "Value": "production"
+          },
+          {
+            "Key": "ManagedBy",
+            "Value": "CloudFormation"
+          },
+          {
+            "Key": "Name",
+            "Value": "operix-production"
+          }
+        ]
+      }
+    },
+    "InternetGateway": {
+      "Type": "AWS::EC2::InternetGateway",
+      "Properties": {
+        "Tags": [
+          {
+            "Key": "Project",
+            "Value": "Operix"
+          },
+          {
+            "Key": "Environment",
+            "Value": "production"
+          },
+          {
+            "Key": "ManagedBy",
+            "Value": "CloudFormation"
+          }
+        ]
+      }
+    },
+    "GatewayAttachment": {
+      "Type": "AWS::EC2::VPCGatewayAttachment",
+      "Properties": {
+        "VpcId": {
+          "Ref": "ProductionVpc"
+        },
+        "InternetGatewayId": {
+          "Ref": "InternetGateway"
+        }
+      }
+    },
+    "ProductionSubnet": {
+      "Type": "AWS::EC2::Subnet",
+      "Properties": {
+        "VpcId": {
+          "Ref": "ProductionVpc"
+        },
+        "CidrBlock": "10.74.1.0/24",
+        "AvailabilityZone": {
+          "Fn::Select": [
+            0,
+            {
+              "Fn::GetAZs": {
+                "Ref": "AWS::Region"
+              }
+            }
+          ]
+        },
+        "MapPublicIpOnLaunch": false,
+        "Tags": [
+          {
+            "Key": "Project",
+            "Value": "Operix"
+          },
+          {
+            "Key": "Environment",
+            "Value": "production"
+          },
+          {
+            "Key": "ManagedBy",
+            "Value": "CloudFormation"
+          }
+        ]
+      }
+    },
+    "RouteTable": {
+      "Type": "AWS::EC2::RouteTable",
+      "Properties": {
+        "VpcId": {
+          "Ref": "ProductionVpc"
+        },
+        "Tags": [
+          {
+            "Key": "Project",
+            "Value": "Operix"
+          },
+          {
+            "Key": "Environment",
+            "Value": "production"
+          },
+          {
+            "Key": "ManagedBy",
+            "Value": "CloudFormation"
+          }
+        ]
+      }
+    },
+    "InternetRoute": {
+      "Type": "AWS::EC2::Route",
+      "Properties": {
+        "RouteTableId": {
+          "Ref": "RouteTable"
+        },
+        "DestinationCidrBlock": "0.0.0.0/0",
+        "GatewayId": {
+          "Ref": "InternetGateway"
+        }
+      },
+      "DependsOn": "GatewayAttachment"
+    },
+    "SubnetRouteAssociation": {
+      "Type": "AWS::EC2::SubnetRouteTableAssociation",
+      "Properties": {
+        "SubnetId": {
+          "Ref": "ProductionSubnet"
+        },
+        "RouteTableId": {
+          "Ref": "RouteTable"
+        }
+      }
+    },
+    "ProductionSecurityGroup": {
+      "Type": "AWS::EC2::SecurityGroup",
+      "Properties": {
+        "GroupDescription": "Dedicated Operix production: no inbound ports; outbound service traffic only",
+        "VpcId": {
+          "Ref": "ProductionVpc"
+        },
+        "SecurityGroupIngress": [],
+        "SecurityGroupEgress": [
+          {
+            "IpProtocol": "tcp",
+            "FromPort": 443,
+            "ToPort": 443,
+            "CidrIp": "0.0.0.0/0",
+            "Description": "TLS APIs, SSM, registries and signed package retrieval"
+          },
+          {
+            "IpProtocol": "tcp",
+            "FromPort": 587,
+            "ToPort": 587,
+            "CidrIp": "0.0.0.0/0",
+            "Description": "Authenticated SMTP with required STARTTLS"
+          },
+          {
+            "IpProtocol": "tcp",
+            "FromPort": 7844,
+            "ToPort": 7844,
+            "CidrIp": "0.0.0.0/0",
+            "Description": "Dedicated outbound tunnel TCP fallback"
+          },
+          {
+            "IpProtocol": "udp",
+            "FromPort": 7844,
+            "ToPort": 7844,
+            "CidrIp": "0.0.0.0/0",
+            "Description": "Dedicated outbound tunnel QUIC"
+          }
+        ],
+        "Tags": [
+          {
+            "Key": "Project",
+            "Value": "Operix"
+          },
+          {
+            "Key": "Environment",
+            "Value": "production"
+          },
+          {
+            "Key": "ManagedBy",
+            "Value": "CloudFormation"
+          }
+        ]
+      }
+    },
+    "ProductionSessionRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "ec2.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole"
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "SessionManagerChannelsOnly",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "ssm:UpdateInstanceInformation",
+                    "ssmmessages:CreateControlChannel",
+                    "ssmmessages:CreateDataChannel",
+                    "ssmmessages:OpenControlChannel",
+                    "ssmmessages:OpenDataChannel"
+                  ],
+                  "Resource": "*"
+                }
+              ]
+            }
+          }
+        ],
+        "Tags": [
+          {
+            "Key": "Project",
+            "Value": "Operix"
+          },
+          {
+            "Key": "Environment",
+            "Value": "production"
+          },
+          {
+            "Key": "ManagedBy",
+            "Value": "CloudFormation"
+          }
+        ]
+      }
+    },
+    "ProductionInstanceProfile": {
+      "Type": "AWS::IAM::InstanceProfile",
+      "Properties": {
+        "Roles": [
+          {
+            "Ref": "ProductionSessionRole"
+          }
+        ]
+      }
+    },
+    "ProductionInstance": {
+      "Type": "AWS::EC2::Instance",
+      "Properties": {
+        "ImageId": {
+          "Ref": "UbuntuAmiId"
+        },
+        "InstanceType": {
+          "Ref": "InstanceType"
+        },
+        "IamInstanceProfile": {
+          "Ref": "ProductionInstanceProfile"
+        },
+        "DisableApiTermination": true,
+        "EbsOptimized": true,
+        "InstanceInitiatedShutdownBehavior": "stop",
+        "CreditSpecification": {
+          "CPUCredits": "standard"
+        },
+        "MetadataOptions": {
+          "HttpTokens": "required",
+          "HttpEndpoint": "enabled",
+          "HttpPutResponseHopLimit": 1,
+          "InstanceMetadataTags": "disabled"
+        },
+        "NetworkInterfaces": [
+          {
+            "DeviceIndex": "0",
+            "AssociatePublicIpAddress": true,
+            "SubnetId": {
+              "Ref": "ProductionSubnet"
+            },
+            "GroupSet": [
+              {
+                "Fn::GetAtt": [
+                  "ProductionSecurityGroup",
+                  "GroupId"
+                ]
+              }
+            ]
+          }
+        ],
+        "BlockDeviceMappings": [
+          {
+            "DeviceName": "/dev/sda1",
+            "Ebs": {
+              "Encrypted": true,
+              "KmsKeyId": {
+                "Ref": "StorageKmsKey"
+              },
+              "VolumeType": "gp3",
+              "VolumeSize": {
+                "Ref": "RootVolumeGiB"
+              },
+              "Iops": 3000,
+              "DeleteOnTermination": false
+            }
+          }
+        ],
+        "Tags": [
+          {
+            "Key": "Project",
+            "Value": "Operix"
+          },
+          {
+            "Key": "Environment",
+            "Value": "production"
+          },
+          {
+            "Key": "ManagedBy",
+            "Value": "CloudFormation"
+          },
+          {
+            "Key": "Name",
+            "Value": "operix-production"
+          }
+        ]
+      },
+      "DependsOn": [
+        "InternetRoute",
+        "SubnetRouteAssociation"
+      ],
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Retain"
+    },
+    "ProductionBackupsBucket": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+        "BucketEncryption": {
+          "ServerSideEncryptionConfiguration": [
+            {
+              "ServerSideEncryptionByDefault": {
+                "SSEAlgorithm": "AES256"
+              }
+            }
+          ]
+        },
+        "PublicAccessBlockConfiguration": {
+          "BlockPublicAcls": true,
+          "IgnorePublicAcls": true,
+          "BlockPublicPolicy": true,
+          "RestrictPublicBuckets": true
+        },
+        "OwnershipControls": {
+          "Rules": [
+            {
+              "ObjectOwnership": "BucketOwnerEnforced"
+            }
+          ]
+        },
+        "VersioningConfiguration": {
+          "Status": "Enabled"
+        },
+        "Tags": [
+          {
+            "Key": "Project",
+            "Value": "Operix"
+          },
+          {
+            "Key": "Environment",
+            "Value": "production"
+          },
+          {
+            "Key": "ManagedBy",
+            "Value": "CloudFormation"
+          }
+        ]
+      },
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Retain"
+    },
+    "ProductionBackupsPolicy": {
+      "Type": "AWS::S3::BucketPolicy",
+      "Properties": {
+        "Bucket": {
+          "Ref": "ProductionBackupsBucket"
+        },
+        "PolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "RequireTLS",
+              "Effect": "Deny",
+              "Principal": "*",
+              "Action": "s3:*",
+              "Resource": [
+                {
+                  "Fn::GetAtt": [
+                    "ProductionBackupsBucket",
+                    "Arn"
+                  ]
+                },
+                {
+                  "Fn::Sub": "${ProductionBackupsBucket.Arn}/*"
+                }
+              ],
+              "Condition": {
+                "Bool": {
+                  "aws:SecureTransport": "false"
+                }
+              }
+            },
+            {
+              "Sid": "RequireExplicitEncryptedUploads",
+              "Effect": "Deny",
+              "Principal": "*",
+              "Action": "s3:PutObject",
+              "Resource": {
+                "Fn::Sub": "${ProductionBackupsBucket.Arn}/*"
+              },
+              "Condition": {
+                "StringNotEquals": {
+                  "s3:x-amz-server-side-encryption": "AES256"
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  "Outputs": {
+    "InstanceId": {
+      "Value": {
+        "Ref": "ProductionInstance"
+      }
+    },
+    "VpcId": {
+      "Value": {
+        "Ref": "ProductionVpc"
+      }
+    },
+    "BackupBucketName": {
+      "Value": {
+        "Ref": "ProductionBackupsBucket"
+      }
+    },
+    "InstanceRoleArn": {
+      "Value": {
+        "Fn::GetAtt": [
+          "ProductionSessionRole",
+          "Arn"
+        ]
+      }
+    },
+    "EncryptionKeySelection": {
+      "Value": {
+        "Ref": "StorageKmsKey"
+      }
+    }
+  }
+}

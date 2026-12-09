@@ -1,6 +1,6 @@
 # OPERIX SYSTEM AUDIT
 
-For subsequent implementation and verification, also read [the commercial document report](COMMERCIAL_PLATFORM_20261202.md), [controlled launch](CONTROLLED_LAUNCH_20261202.md), and [the Guinea commercial update](GUINEA_COMMERCIAL_UPDATE.md). The audit below retains its original historical findings.
+For subsequent implementation and verification, also read [the commercial document report](COMMERCIAL_PLATFORM_20261202.md), [controlled launch](CONTROLLED_LAUNCH_20261202.md), [the Guinea commercial update](GUINEA_COMMERCIAL_UPDATE.md), and [version/deployment tracking](SYSTEM_INFORMATION_RELEASE_TRACKING.md). The audit below retains its original historical findings.
 
 Audit date: **2026-09-30**. Workspace: `F:\Projects\Operix`.
 

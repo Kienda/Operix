@@ -4,6 +4,15 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the verified release (separate approval required)
+        type: boolean
+        default: false
+      deploy:
+        description: Deploy this published release (separate staging approval required)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -144,7 +153,7 @@ jobs:
 
   publish:
     needs: [verify, security, images]
-    if: success() && needs.verify.result == 'success' && needs.security.result == 'success' && needs.images.result == 'success' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.OPERIX_AWS_ENABLED == 'true' && vars.OPERIX_SUPPORT_PUBLICATION_APPROVED == 'true'
+    if: success() && needs.verify.result == 'success' && needs.security.result == 'success' && needs.images.result == 'success' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.publish == true && vars.OPERIX_AWS_ENABLED == 'true' && vars.OPERIX_SUPPORT_PUBLICATION_APPROVED == 'true'
     environment: operix-images
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -161,10 +170,7 @@ jobs:
           role-to-assume: ${{ vars.OPERIX_ECR_ROLE_ARN }}
           aws-region: us-east-1
           allowed-account-ids: ${{ vars.AWS_ACCOUNT_ID }}
-      # Application releases reuse the locked Postgres/Redis digests (deploy/support-images.lock.json),
-      # so staging needs no host approval. A supporting-image refresh is a separate reviewed change:
-      # drop --retain-support for that release only (deploy/RELEASE.md).
-      - name: Build, scan and publish application images; retain locked supporting images
+      - name: Build, scan and publish application images with retained supporting digests
         env:
           ACCOUNT: ${{ vars.AWS_ACCOUNT_ID }}
           OPERIX_SUPPORT_PUBLICATION_APPROVED: ${{ vars.OPERIX_SUPPORT_PUBLICATION_APPROVED }}
@@ -193,15 +199,18 @@ jobs:
           aws s3 cp deploy/release-events.json "s3://$BUCKET/operix/releases/catalog.json" --sse AES256 --only-show-errors
           printf 'release=%s\nchecksum=%s\n' "$release" "$checksum" >> "$GITHUB_OUTPUT"
           {
-            printf '### Published release `%s`\n\nBundle `s3://%s/operix/releases/%s.tar.gz` (sha256 `%s`)\n\n' "$release" "$BUCKET" "$release" "$checksum"
-            printf '| Image | Immutable reference |\n| --- | --- |\n'
-            jq -r '.images | to_entries[] | "| \(.key) | `\(.value)` |"' deploy/images.json
-            printf '\nApplication version `%s`\n' "$(jq -r .version deploy/build-metadata.json)"
+            echo '### Immutable release publication'
+            echo "Source: $GITHUB_SHA"
+            echo "Release: $release"
+            echo "Version: $(jq -r .version deploy/build-metadata.json)"
+            echo 'Images (immutable digests):'
+            cat deploy/images.json
+            echo 'Published: succeeded. Deployment requires the separate staging environment approval.'
           } >> "$GITHUB_STEP_SUMMARY"
 
   staging:
     needs: publish
-    if: vars.OPERIX_STAGING_DEPLOY_ENABLED == 'true'
+    if: inputs.deploy == true && vars.OPERIX_STAGING_DEPLOY_ENABLED == 'true'
     environment: operix-staging
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -235,11 +244,41 @@ jobs:
           done
           echo 'SSM wait timed out; inspect command state before retrying. No cancellation or host changes were sent.'
           exit 1
-      - name: Record the deployed release
-        if: ${{ !cancelled() }}
+
+  release-summary:
+    if: always()
+    needs: [verify, security, images, publish, staging, live-verification]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Explain release gates and skipped stages
         env:
+          VERIFY: ${{ needs.verify.result }}
+          SECURITY: ${{ needs.security.result }}
+          IMAGES: ${{ needs.images.result }}
+          PUBLISH: ${{ needs.publish.result }}
+          DEPLOY: ${{ needs.staging.result }}
           RELEASE: ${{ needs.publish.outputs.release }}
-        run: printf '### Staging release\n\nRequested `%s` (commit `%s`). Check `current/release.json` on the host to confirm.\n' "$RELEASE" "${RELEASE%%-*}" >> "$GITHUB_STEP_SUMMARY"
+          LIVE: ${{ needs.live-verification.result }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          {
+            echo '### Operix release state'
+            echo "Source commit: $GITHUB_SHA"
+            echo "Application version: $version"
+            echo "Release identifier: ${RELEASE:-not published}"
+            echo "Source verification: $VERIFY"
+            echo "Security checks: $SECURITY"
+            echo "Docker images: $IMAGES"
+            echo "Publication: $PUBLISH"
+            echo "Authorized staging deployment: $DEPLOY"
+            echo "Live Playwright verification: $LIVE"
+            echo 'Publication needs main, successful verify/security/image gates, AWS enablement, explicit publication approval and the operix-images environment.'
+            echo 'Deployment needs publication, explicit staging enablement and the separate operix-staging environment approval.'
+            echo 'Host health and image identity verification run before a successful deployment receipt is recorded.'
+            echo 'Authenticated live Playwright acceptance is a separate required release check; publication alone does not establish live acceptance.'
+            echo 'Publications require an explicit workflow_dispatch publish input; deployments additionally require its deploy input. Pushes never deploy automatically.'
+          } >> "$GITHUB_STEP_SUMMARY"
 
   # Read-only: explains on the run page why publish/staging ran or were skipped.
   # It holds no credentials and changes nothing; the gates above stay authoritative.
@@ -252,6 +291,8 @@ jobs:
       - name: Explain release eligibility
         env:
           REF: ${{ github.ref }}
+          REQUEST_PUBLISH: ${{ inputs.publish }}
+          REQUEST_DEPLOY: ${{ inputs.deploy }}
           EVENT: ${{ github.event_name }}
           VERIFY: ${{ needs.verify.result }}
           SECURITY: ${{ needs.security.result }}
@@ -277,9 +318,12 @@ jobs:
             gate "branch (github.ref)" "$REF" refs/heads/main
             gate "repository variable OPERIX_AWS_ENABLED" "$AWS_ENABLED" true
             gate "repository variable OPERIX_SUPPORT_PUBLICATION_APPROVED" "$PUBLICATION_APPROVED" true
+            gate "event" "$EVENT" workflow_dispatch
+            gate "publish input" "$REQUEST_PUBLISH" true
             publish_blockers=("${blockers[@]}")
             gate "repository variable OPERIX_STAGING_DEPLOY_ENABLED" "$STAGING_ENABLED" true
             echo
+            gate "deploy input" "$REQUEST_DEPLOY" true
             echo "Event: \`$EVENT\` / publish: **$PUBLISH** / staging: **$STAGING** / release: \`${RELEASE:-none}\`"
             echo
             echo "Switches are **repository** variables (Settings > Secrets and variables > Actions > Variables > Repository)."
@@ -288,7 +332,7 @@ jobs:
           if [[ $PUBLISH == skipped ]]; then
             echo "::warning title=Publish skipped::Not satisfied: ${publish_blockers[*]:-unknown}. See the run summary and deploy/RELEASE.md."
           elif [[ $STAGING == skipped ]]; then
-            echo "::notice title=Published, not deployed::Release $RELEASE is in ECR/S3; staging is disabled (OPERIX_STAGING_DEPLOY_ENABLED)."
+            echo "::notice title=Published, not deployed::Release $RELEASE is in ECR/S3; staging requires the deploy input and OPERIX_STAGING_DEPLOY_ENABLED."
           fi
 
   live-verification:
