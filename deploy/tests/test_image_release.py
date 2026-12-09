@@ -4,6 +4,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import unittest
 from unittest.mock import patch
@@ -61,6 +62,52 @@ class ImageReleaseContracts(unittest.TestCase):
         with self.assertRaises(ValueError):
             storage.check(changed, desired, set(storage.VOLUMES))
 
+    def test_storage_accepts_only_an_exact_root_approved_same_contract_refresh(self):
+        old = fixture()
+        recorded = storage.check(old, None, set())
+        new = fixture()
+        for name in ("postgres", "redis"):
+            new["images"][name] = new["images"][name].replace("b" * 64, "c" * 64)
+        desired = storage.identity(new)
+        approval = {"from": recorded, "to": desired}
+        volumes = set(storage.VOLUMES)
+        self.assertEqual(storage.classify(new, recorded, volumes, approval), "refresh")
+        self.assertEqual(storage.classify(old, recorded, volumes, approval), "unchanged")
+        other = copy.deepcopy(desired)
+        other["images"]["redis"] = other["images"]["redis"].replace("c" * 64, "d" * 64)
+        contract = fixture()
+        contract["storage"]["postgres"] = "17-alpine-uid70"
+        refusals = [(new, recorded, volumes, None),                                   # no approval
+                    (new, recorded, volumes, {"from": recorded, "to": other}),        # different target
+                    (new, recorded, volumes, {"from": desired, "to": desired}),       # different source
+                    (new, recorded, volumes, {"to": desired}),                        # incomplete
+                    (new, recorded, {storage.VOLUMES[0]}, approval),                  # missing volume
+                    (contract, recorded, volumes, {"from": recorded, "to": storage.identity(contract)})]
+        for case in refusals:
+            with self.subTest(case=case[3]), self.assertRaises(ValueError):
+                storage.check(*case)
+
+    def test_refresh_approval_file_must_be_root_owned_and_private(self):
+        if os.name != "posix":
+            self.skipTest("POSIX ownership semantics")
+        import tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "approval"
+            path.write_text("{}")
+            path.chmod(0o644)
+            with self.assertRaises(ValueError):
+                storage.read_approval(path)
+        self.assertIsNone(storage.read_approval(Path("/nonexistent/operix-approval")))
+
+    def test_deploy_backs_up_before_refresh_and_never_refreshes_on_rollback(self):
+        deploy = (ROOT / "deploy/scripts/deploy.sh").read_text()
+        refresh = deploy.split("$SUPPORT_CHANGE == refresh ]]; then", 1)[1].split("\nfi\n", 1)[0]
+        self.assertLess(refresh.index("compose stop web api"), refresh.index("operix_create_backup"))
+        self.assertLess(refresh.index("operix_create_backup"), refresh.index("compose up -d --wait"))
+        self.assertLess(refresh.index("compose up -d --wait"), refresh.index("support-storage.py\" adopt"))
+        self.assertIn("Rollback never changes supporting images", deploy)
+        self.assertEqual(deploy.count("== unchanged ]]"), 2)
+
     def test_scan_failure_for_each_image_prevents_every_push(self):
         env = {"CI": "true", "GITHUB_REF": "refs/heads/main", "OPERIX_SUPPORT_PUBLICATION_APPROVED": "true",
                "ACCOUNT": "471112967488", "GITHUB_SHA": "a" * 40, "GITHUB_RUN_ID": "1", "GITHUB_RUN_ATTEMPT": "1"}
@@ -114,3 +161,13 @@ class ImageReleaseContracts(unittest.TestCase):
         self.assertIn("vars.OPERIX_SUPPORT_PUBLICATION_APPROVED == 'true'", publish)
         self.assertNotIn("always()", publish)
         self.assertIn("--severity", (ROOT / "deploy/scripts/release-images.py").read_text())
+
+    def test_release_status_explains_skips_without_credentials(self):
+        workflow = (ROOT / ".github/workflows/operix.yml").read_text()
+        status = re.split(r"\n  [a-z-]+:\n", workflow.split("\n  release-status:\n", 1)[1], maxsplit=1)[0]
+        for name in ("OPERIX_AWS_ENABLED", "OPERIX_SUPPORT_PUBLICATION_APPROVED", "OPERIX_STAGING_DEPLOY_ENABLED"):
+            self.assertIn(f"vars.{name}", status)
+        for forbidden in ("id-token", "configure-aws-credentials", "secrets.", "environment:", "aws "):
+            self.assertNotIn(forbidden, status)
+        self.assertIn("title=Publish skipped", status)
+        self.assertTrue((ROOT / "deploy/RELEASE.md").exists())

@@ -165,7 +165,7 @@ jobs:
       checksum: ${{ steps.package.outputs.checksum }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+      - uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
         with:
           role-to-assume: ${{ vars.OPERIX_ECR_ROLE_ARN }}
           aws-region: us-east-1
@@ -218,7 +218,7 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd
+      - uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5
         with:
           role-to-assume: ${{ vars.OPERIX_DEPLOY_ROLE_ARN }}
           aws-region: us-east-1
@@ -280,6 +280,61 @@ jobs:
             echo 'Publications require an explicit workflow_dispatch publish input; deployments additionally require its deploy input. Pushes never deploy automatically.'
           } >> "$GITHUB_STEP_SUMMARY"
 
+  # Read-only: explains on the run page why publish/staging ran or were skipped.
+  # It holds no credentials and changes nothing; the gates above stay authoritative.
+  release-status:
+    needs: [verify, security, images, publish, staging]
+    if: always() && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Explain release eligibility
+        env:
+          REF: ${{ github.ref }}
+          REQUEST_PUBLISH: ${{ inputs.publish }}
+          REQUEST_DEPLOY: ${{ inputs.deploy }}
+          EVENT: ${{ github.event_name }}
+          VERIFY: ${{ needs.verify.result }}
+          SECURITY: ${{ needs.security.result }}
+          IMAGES: ${{ needs.images.result }}
+          PUBLISH: ${{ needs.publish.result }}
+          STAGING: ${{ needs.staging.result }}
+          RELEASE: ${{ needs.publish.outputs.release }}
+          AWS_ENABLED: ${{ vars.OPERIX_AWS_ENABLED }}
+          PUBLICATION_APPROVED: ${{ vars.OPERIX_SUPPORT_PUBLICATION_APPROVED }}
+          STAGING_ENABLED: ${{ vars.OPERIX_STAGING_DEPLOY_ENABLED }}
+        run: |
+          set -euo pipefail
+          blockers=()
+          gate() { if [[ $2 == "$3" ]]; then echo "| $1 | \`${2:-unset}\` | pass |"; else echo "| $1 | \`${2:-unset}\` | BLOCKED: needs \`$3\` |"; blockers+=("$1"); fi; }
+          {
+            echo "## Release status for \`${GITHUB_SHA:0:12}\`"
+            echo
+            echo "| Gate | Value | |"
+            echo "| --- | --- | --- |"
+            gate verify "$VERIFY" success
+            gate security "$SECURITY" success
+            gate images "$IMAGES" success
+            gate "branch (github.ref)" "$REF" refs/heads/main
+            gate "repository variable OPERIX_AWS_ENABLED" "$AWS_ENABLED" true
+            gate "repository variable OPERIX_SUPPORT_PUBLICATION_APPROVED" "$PUBLICATION_APPROVED" true
+            gate "event" "$EVENT" workflow_dispatch
+            gate "publish input" "$REQUEST_PUBLISH" true
+            publish_blockers=("${blockers[@]}")
+            gate "repository variable OPERIX_STAGING_DEPLOY_ENABLED" "$STAGING_ENABLED" true
+            echo
+            gate "deploy input" "$REQUEST_DEPLOY" true
+            echo "Event: \`$EVENT\` / publish: **$PUBLISH** / staging: **$STAGING** / release: \`${RELEASE:-none}\`"
+            echo
+            echo "Switches are **repository** variables (Settings > Secrets and variables > Actions > Variables > Repository)."
+            echo "Environment variables are invisible to job-level conditions. See deploy/RELEASE.md."
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [[ $PUBLISH == skipped ]]; then
+            echo "::warning title=Publish skipped::Not satisfied: ${publish_blockers[*]:-unknown}. See the run summary and deploy/RELEASE.md."
+          elif [[ $STAGING == skipped ]]; then
+            echo "::notice title=Published, not deployed::Release $RELEASE is in ECR/S3; staging requires the deploy input and OPERIX_STAGING_DEPLOY_ENABLED."
+          fi
+
   live-verification:
     needs: [publish, staging]
     if: needs.staging.result == 'success' && vars.OPERIX_LIVE_VERIFICATION_ENABLED == 'true'
@@ -293,7 +348,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with: {node-version: '24'}
-      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd
+      - uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5
         with:
           role-to-assume: ${{ vars.OPERIX_DEPLOY_ROLE_ARN }}
           aws-region: us-east-1

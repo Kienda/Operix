@@ -20,39 +20,73 @@ RUN test "$TARGETOS" = linux && case "$TARGETARCH" in amd64|arm64) ;; *) exit 1;
     && grep -q 'go1.27.3' /out/build-info.txt \
     && cmp go.mod /locks/go.mod && cmp go.sum /locks/go.sum
 
-FROM postgres:16.15-alpine3.24@sha256:721873c34ceb9f8d8fc265984940dc982404c105f19ad51be9fdc5970a6080ea AS postgres-candidate
+FROM scratch AS postgres-packages
+ADD --checksum=sha256:5aa726009dd00e4b0f07cc78b8ed7310c02dd628e2cc093cd8d2af577538b88b https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/busybox-1.37.0-r32.apk /amd64/busybox.apk
+ADD --checksum=sha256:d07c503fd58968b3246c37a03084f053e58aaa81e7317a89983e603e93c30b8b https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/busybox-binsh-1.37.0-r32.apk /amd64/busybox-binsh.apk
+ADD --checksum=sha256:4e3079af6bfb7ff406283fca446100744543defdbae4baa61b1787028e4d7739 https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/ssl_client-1.37.0-r32.apk /amd64/ssl_client.apk
+ADD --checksum=sha256:4d83ddbbfb98473a7a203abcef0388a1ded210d9e08d9605cc3efb1f5904c817 https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/libcrypto3-3.5.10-r0.apk /amd64/libcrypto3.apk
+ADD --checksum=sha256:f854b75592662f5cf4057386deda2af70b88cf24c688ab516c45bb08039534a4 https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/libssl3-3.5.10-r0.apk /amd64/libssl3.apk
+ADD --checksum=sha256:b7d56295eab909875e724992b53ccc242fa792b40d682f303595f958a97b0224 https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/libxml2-2.13.9-r5.apk /amd64/libxml2.apk
+ADD --checksum=sha256:eaeb4010d202044699cf0d58dcf4359bc05091d30cc32f1697daa984a7ec1d00 https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/busybox-1.37.0-r32.apk /arm64/busybox.apk
+ADD --checksum=sha256:532756e34e7416f67a49a95823a37930657edb122b59c43f4c30488558ad52c5 https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/busybox-binsh-1.37.0-r32.apk /arm64/busybox-binsh.apk
+ADD --checksum=sha256:35ae2327d35ec12592ee3e46718dbcb42cac665ec16a1b0b430c331cd4628a97 https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/ssl_client-1.37.0-r32.apk /arm64/ssl_client.apk
+ADD --checksum=sha256:98038bb712e8e3e9c89e892760c509c4ae2f48a8052d5a5d10973b69c0379ee2 https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/libcrypto3-3.5.10-r0.apk /arm64/libcrypto3.apk
+ADD --checksum=sha256:48f49e5943321632c10d331fe6b27e4e5340df1573f5ee3a42fbe37b63311dc4 https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/libssl3-3.5.10-r0.apk /arm64/libssl3.apk
+ADD --checksum=sha256:1b955e97abfb07f24a1d6d4b7699be8f4f55fc180fd1f8191408335c36bf603c https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/libxml2-2.13.9-r5.apk /arm64/libxml2.apk
+
+FROM postgres:16.16-alpine3.24@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d AS postgres-candidate
+ARG TARGETARCH
 COPY --from=gosu-builder --chmod=0755 /out/gosu /usr/local/bin/gosu
 COPY --from=gosu-builder /out/build-info.txt /usr/local/share/operix/gosu-build-info.txt
+# Official Alpine fixes for busybox, OpenSSL and libxml2 HIGH advisories. Local APKs are
+# checksum-pinned AND verified against the base's Alpine keys. No --allow-untrusted,
+# repository rewrite, general upgrade, or other package changes.
+RUN --network=none --mount=from=postgres-packages,target=/packages,readonly \
+    case "$TARGETARCH" in amd64|arm64) ;; *) exit 1;; esac \
+    && apk info -v | sort > /tmp/packages.before \
+    && apk add --no-cache --no-network "/packages/$TARGETARCH/busybox.apk" "/packages/$TARGETARCH/busybox-binsh.apk" "/packages/$TARGETARCH/ssl_client.apk" "/packages/$TARGETARCH/libcrypto3.apk" "/packages/$TARGETARCH/libssl3.apk" "/packages/$TARGETARCH/libxml2.apk" \
+    && apk info -v | sed -e 's/^busybox-1\.37\.0-r32$/busybox-1.37.0-r31/' -e 's/^busybox-binsh-1\.37\.0-r32$/busybox-binsh-1.37.0-r31/' -e 's/^ssl_client-1\.37\.0-r32$/ssl_client-1.37.0-r31/' -e 's/^libcrypto3-3\.5\.10-r0$/libcrypto3-3.5.9-r0/' -e 's/^libssl3-3\.5\.10-r0$/libssl3-3.5.9-r0/' -e 's/^libxml2-2\.13\.9-r5$/libxml2-2.13.9-r2/' | sort | cmp - /tmp/packages.before \
+    && apk info -v | grep -qx 'busybox-1.37.0-r32' \
+    && apk info -v | grep -qx 'busybox-binsh-1.37.0-r32' \
+    && apk info -v | grep -qx 'ssl_client-1.37.0-r32' \
+    && apk info -v | grep -qx 'libcrypto3-3.5.10-r0' \
+    && apk info -v | grep -qx 'libssl3-3.5.10-r0' \
+    && apk info -v | grep -qx 'libxml2-2.13.9-r5' \
+    && rm /tmp/packages.before
 # Preserve Alpine's upstream UID/GID (70). GID 999 belongs to ping on this base;
 # never repurpose it. Physical reuse of Bookworm databases is not authorized.
 RUN test "$(id -u postgres)" = 70 && test "$(id -g postgres)" = 70 \
     && gosu --version | grep -q '1.19 (go1.27.3' \
     && test "$(gosu postgres id -u)" = 70
-LABEL org.opencontainers.image.title="Operix internal PostgreSQL 16.15 candidate" \
-      org.opencontainers.image.version="16.15-operix.1" \
+LABEL org.opencontainers.image.title="Operix internal PostgreSQL 16.16 candidate" \
+      org.opencontainers.image.version="16.16-operix.2" \
       io.operix.gosu.source="6456aaa0f3c854d199d0f037f068eb97515b7513" \
+      io.operix.alpine.packages="busybox=1.37.0-r32,busybox-binsh=1.37.0-r32,ssl_client=1.37.0-r32,libcrypto3=3.5.10-r0,libssl3=3.5.10-r0,libxml2=2.13.9-r5" \
       io.operix.adoption="fresh volume or separately approved logical restore"
 
 FROM scratch AS redis-packages
-ADD --checksum=sha256:3c6fb1c90a974ef0fc83687868712340ca3df3ef5206cfc79fd81ff16f22596a https://dl-cdn.alpinelinux.org/alpine/v3.21/main/x86_64/libcrypto3-3.3.7-r2.apk /amd64/libcrypto3.apk
-ADD --checksum=sha256:00e674d00a80c9808580546dd388093c1c67f21628a9d70e27628bddc86a31e8 https://dl-cdn.alpinelinux.org/alpine/v3.21/main/x86_64/libssl3-3.3.7-r2.apk /amd64/libssl3.apk
-ADD --checksum=sha256:2303cca13dc8bba5798744a68abd07530abb35ab339d9cc4640fc53276049af0 https://dl-cdn.alpinelinux.org/alpine/v3.21/main/aarch64/libcrypto3-3.3.7-r2.apk /arm64/libcrypto3.apk
-ADD --checksum=sha256:d494a0a211dd78a8055c24885fc06375eabb79c82ae797f7f694cefbf3653b79 https://dl-cdn.alpinelinux.org/alpine/v3.21/main/aarch64/libssl3-3.3.7-r2.apk /arm64/libssl3.apk
+ADD --checksum=sha256:67e1e173513bb4d066b8961c3c3c445822567a744d5ed3b3a2c1eb384077cd5c https://dl-cdn.alpinelinux.org/alpine/v3.21/main/x86_64/busybox-1.37.0-r15.apk /amd64/busybox.apk
+ADD --checksum=sha256:4954cf9708800af5ec91606b746e08e1553ea13b0e3a807e6147c06c5cdaa5bd https://dl-cdn.alpinelinux.org/alpine/v3.21/main/x86_64/busybox-binsh-1.37.0-r15.apk /amd64/busybox-binsh.apk
+ADD --checksum=sha256:478b3e128a19f09bd77344101f0ee212dfb7e9a4a4fa0044df6c308cda2778b9 https://dl-cdn.alpinelinux.org/alpine/v3.21/main/x86_64/ssl_client-1.37.0-r15.apk /amd64/ssl_client.apk
+ADD --checksum=sha256:2e68f256500e52f2a99b82d19a9499fa8bd8c4ef5621eeec0a575618811b9130 https://dl-cdn.alpinelinux.org/alpine/v3.21/main/aarch64/busybox-1.37.0-r15.apk /arm64/busybox.apk
+ADD --checksum=sha256:172a21fac20f22e96424f187bf5bc8a57bf515180693df1f0225c19aeffd13d5 https://dl-cdn.alpinelinux.org/alpine/v3.21/main/aarch64/busybox-binsh-1.37.0-r15.apk /arm64/busybox-binsh.apk
+ADD --checksum=sha256:2667d7f96ede5377d11888c7c9d2c2aa10465beac6febccd44e4ce34c368e102 https://dl-cdn.alpinelinux.org/alpine/v3.21/main/aarch64/ssl_client-1.37.0-r15.apk /arm64/ssl_client.apk
 
-FROM redis:7.4.11-alpine3.21@sha256:858f009f9709ce576febc734aa78b8f6d624b82571f9ddb6bda4377c833b3499 AS redis-candidate
+FROM redis:7.4.12-alpine3.21@sha256:c5d34a98396a4775e223c74e929162c35c5a2182901ba26b50ade939941ce14b AS redis-candidate
 ARG TARGETARCH
+# Base already ships libcrypto3/libssl3 3.3.7-r2. Only busybox packages change here.
 # Local APKs are checksum-pinned above AND verified against the base's Alpine keys.
 # No --allow-untrusted, repository rewrite, general upgrade, or other package changes.
 RUN --network=none --mount=from=redis-packages,target=/packages,readonly \
     case "$TARGETARCH" in amd64|arm64) ;; *) exit 1;; esac \
     && apk info -v | sort > /tmp/packages.before \
-    && apk add --no-cache --no-network "/packages/$TARGETARCH/libcrypto3.apk" "/packages/$TARGETARCH/libssl3.apk" \
-    && apk info -v | sed -e 's/^libcrypto3-3.3.7-r2$/libcrypto3-3.3.7-r1/' \
-      -e 's/^libssl3-3.3.7-r2$/libssl3-3.3.7-r1/' | sort | cmp - /tmp/packages.before \
-    && apk info -v | grep -qx 'libcrypto3-3.3.7-r2' \
-    && apk info -v | grep -qx 'libssl3-3.3.7-r2' \
+    && apk add --no-cache --no-network "/packages/$TARGETARCH/busybox.apk" "/packages/$TARGETARCH/busybox-binsh.apk" "/packages/$TARGETARCH/ssl_client.apk" \
+    && apk info -v | sed -e 's/^busybox-1\.37\.0-r15$/busybox-1.37.0-r14/' -e 's/^busybox-binsh-1\.37\.0-r15$/busybox-binsh-1.37.0-r14/' -e 's/^ssl_client-1\.37\.0-r15$/ssl_client-1.37.0-r14/' | sort | cmp - /tmp/packages.before \
+    && apk info -v | grep -qx 'busybox-1.37.0-r15' \
+    && apk info -v | grep -qx 'busybox-binsh-1.37.0-r15' \
+    && apk info -v | grep -qx 'ssl_client-1.37.0-r15' \
     && rm /tmp/packages.before
-LABEL org.opencontainers.image.title="Operix internal Redis 7.4.11 candidate" \
-      org.opencontainers.image.version="7.4.11-operix.1" \
-      io.operix.openssl.packages="libcrypto3=3.3.7-r2,libssl3=3.3.7-r2" \
+LABEL org.opencontainers.image.title="Operix internal Redis 7.4.12 candidate" \
+      org.opencontainers.image.version="7.4.12-operix.2" \
+      io.operix.alpine.packages="busybox=1.37.0-r15,busybox-binsh=1.37.0-r15,ssl_client=1.37.0-r15" \
       io.operix.adoption="candidate-only; separate publication approval required"

@@ -18,7 +18,10 @@ export RELEASE_SHA="${1:0:40}" IMAGE_TAG="$1" SECRETS_DIR="$RELEASE/runtime"
 source "$RELEASE/deploy/scripts/load-images.sh"
 operix_load_images
 [[ ! -e $BASE/current && ! -L $BASE/current || -f $BASE/support-storage.json ]] || { echo 'Existing release without storage identity requires separate review'; exit 1; }
-python3 "$RELEASE/deploy/scripts/support-storage.py" check "$RELEASE/deploy/images.json" "$BASE/support-storage.json"
+# "refresh" only for an exact root-approved same-contract supporting-image change.
+SUPPORT_CHANGE=$(python3 "$RELEASE/deploy/scripts/support-storage.py" check "$RELEASE/deploy/images.json" "$BASE/support-storage.json")
+[[ $SUPPORT_CHANGE =~ ^(unchanged|refresh)$ ]] || exit 1
+[[ $SUPPORT_CHANGE == unchanged || $2 == deploy ]] || { echo 'Rollback never changes supporting images' >&2; exit 1; }
 compose() {
   local files=(-f "$RELEASE/deploy/compose.yml")
   case $PROXY_MODE in
@@ -42,7 +45,7 @@ rollback_compatible() {
     cmp -s "$PREVIOUS/migrations.sha256" "$RELEASE/migrations.sha256" &&
     cmp -s "$PREVIOUS/runtime/credential-fingerprint" "$RELEASE/runtime/credential-fingerprint" &&
     python3 "$RELEASE/deploy/scripts/image-manifest.py" "$PREVIOUS/deploy/images.json" "$ECR_REGISTRY" "$(basename "$PREVIOUS")" > /dev/null &&
-    python3 "$RELEASE/deploy/scripts/support-storage.py" check "$PREVIOUS/deploy/images.json" "$BASE/support-storage.json"
+    [[ $(python3 "$RELEASE/deploy/scripts/support-storage.py" check "$PREVIOUS/deploy/images.json" "$BASE/support-storage.json") == unchanged ]]
 }
 if [[ $2 == deploy ]]; then
   [[ ! -e $SECRETS_DIR ]] || { echo 'Release already prepared; use a new run attempt'; exit 1; }
@@ -72,19 +75,40 @@ METADATA="$RELEASE/deploy/build-metadata.json"
 JOURNAL_TOOL="$RELEASE/deploy/scripts/release-journal.py"
 export OPERIX_DEPLOY_ATTEMPT
 OPERIX_DEPLOY_ATTEMPT="$(date -u +%Y%m%dT%H%M%SZ)-$$"
-python3 "$JOURNAL_TOOL" "$JOURNAL" "$METADATA" deployment started \
-  --merge "$RELEASE/deploy/release-events.json"
+# Releases published before the journal existed (possible rollback targets) carry no
+# journal tooling; their deployments simply record nothing.
+journal() {
+  [[ -f $JOURNAL_TOOL && -f $METADATA ]] || return 0
+  python3 "$JOURNAL_TOOL" "$JOURNAL" "$METADATA" "$@"
+}
+journal deployment started --merge "$RELEASE/deploy/release-events.json"
 DEPLOYMENT_SUCCEEDED=false
 DEPLOYMENT_ROLLBACK=none
 finish_deployment() {
   local result=$?
   if [[ $DEPLOYMENT_SUCCEEDED != true ]]; then
-    python3 "$JOURNAL_TOOL" "$JOURNAL" "$METADATA" deployment failed --rollback "$DEPLOYMENT_ROLLBACK" || true
+    journal deployment failed --rollback "$DEPLOYMENT_ROLLBACK" || true
   fi
   rm -rf -- "$DOCKER_CONFIG"
   exit "$result"
 }
 trap finish_deployment EXIT
+if [[ $2 == deploy && $SUPPORT_CHANGE == refresh ]]; then
+  # Approved same-contract refresh: maintenance, verified backup from the CURRENT
+  # databases, then recreate only postgres/redis on their existing volumes.
+  [[ -n $PREVIOUS ]] || exit 1
+  compose stop web api
+  REFRESH_BACKUP="$BASE/backups/$(date -u +%Y%m%dT%H%M%SZ)-pre-support-refresh-$1.dump"
+  mkdir -p "$BASE/backups"
+  # shellcheck source=deploy/scripts/recovery-common.sh
+  source "$RELEASE/deploy/scripts/recovery-common.sh"
+  operix_create_backup "$REFRESH_BACKUP" "$BACKUP_BUCKET" "operix-staging/$(basename "$REFRESH_BACKUP")" "$IMAGE_TAG" > /dev/null
+  if ! compose up -d --wait --wait-timeout 180 postgres redis; then
+    echo "Supporting-image refresh failed health checks. Operix stays in maintenance; volumes are unchanged in place and the identity marker still names the previous images. Backup: $REFRESH_BACKUP" >&2
+    exit 1
+  fi
+  python3 "$RELEASE/deploy/scripts/support-storage.py" adopt "$RELEASE/deploy/images.json" "$BASE/support-storage.json"
+fi
 if [[ $2 == deploy ]]; then
   # Do not silently recreate infrastructure on an application release.
   compose up -d --no-recreate --wait --wait-timeout 120 postgres redis
@@ -107,7 +131,8 @@ fi
 if ! { compose up -d --no-deps --wait --wait-timeout 180 api web &&
   curl --fail --silent --max-time 10 "http://127.0.0.1:$OPERIX_HTTP_PORT/healthz" >/dev/null &&
   curl --fail --silent --max-time 10 "http://127.0.0.1:$OPERIX_HTTP_PORT/api/v1/health" >/dev/null &&
-  python3 "$RELEASE/deploy/scripts/verify-runtime.py" "$METADATA" "$OPERIX_HTTP_PORT"; }; then
+  { [[ ! -f $RELEASE/deploy/scripts/verify-runtime.py ]] ||
+    python3 "$RELEASE/deploy/scripts/verify-runtime.py" "$METADATA" "$OPERIX_HTTP_PORT"; }; }; then
   if rollback_compatible; then
     DEPLOYMENT_ROLLBACK=requested
     IMAGE_TAG=$(basename "$PREVIOUS")
@@ -116,7 +141,7 @@ if ! { compose up -d --no-deps --wait --wait-timeout 180 api web &&
     export IMAGE_TAG RELEASE_SHA SECRETS_DIR
     RELEASE="$PREVIOUS"
     operix_load_images
-    python3 "$RELEASE/deploy/scripts/support-storage.py" check "$RELEASE/deploy/images.json" "$BASE/support-storage.json"
+    [[ $(python3 "$RELEASE/deploy/scripts/support-storage.py" check "$RELEASE/deploy/images.json" "$BASE/support-storage.json") == unchanged ]]
     compose up -d --no-deps --wait --wait-timeout 180 api web "${EDGE[@]}"
     DEPLOYMENT_ROLLBACK=restored
     echo 'New release failed health checks; previous application images restored.' >&2
@@ -131,12 +156,14 @@ fi
 if [[ -n $PREVIOUS && $PREVIOUS != "$RELEASE" ]]; then ln -sfn "$PREVIOUS" "$BASE/previous"; fi
 ln -sfn "$RELEASE" "$BASE/current"
 # Operix-only observer. Installation is part of the separately approved deployment.
-install -m 0644 "$RELEASE/deploy/systemd/operix-release-catalog.service" /etc/systemd/system/operix-release-catalog.service
-install -m 0644 "$RELEASE/deploy/systemd/operix-release-catalog.timer" /etc/systemd/system/operix-release-catalog.timer
-systemctl daemon-reload
-systemctl enable --now operix-release-catalog.timer
+if [[ -f $RELEASE/deploy/systemd/operix-release-catalog.timer ]]; then
+  install -m 0644 "$RELEASE/deploy/systemd/operix-release-catalog.service" /etc/systemd/system/operix-release-catalog.service
+  install -m 0644 "$RELEASE/deploy/systemd/operix-release-catalog.timer" /etc/systemd/system/operix-release-catalog.timer
+  systemctl daemon-reload
+  systemctl enable --now operix-release-catalog.timer
+fi
 # A timestamp is written only after migration, checks, exposure and observer setup succeed.
 [[ $2 != rollback ]] || DEPLOYMENT_ROLLBACK=restored
-python3 "$JOURNAL_TOOL" "$JOURNAL" "$METADATA" deployment succeeded --verification passed --rollback "$DEPLOYMENT_ROLLBACK"
+journal deployment succeeded --verification passed --rollback "$DEPLOYMENT_ROLLBACK"
 DEPLOYMENT_SUCCEEDED=true
 echo "Operix restricted staging healthy: $1"

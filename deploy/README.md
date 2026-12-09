@@ -82,8 +82,12 @@ Variables (not application secrets):
 | `OPERIX_DEPLOY_ROLE_ARN` | DeployRoleArn output, trusted only by `repo:Kienda/Operix:environment:operix-staging` |
 | `OPERIX_ARTIFACT_BUCKET` | dedicated ArtifactsBucket output |
 | `OPERIX_INSTANCE_ID` | exact approved instance ID, **not** `52.44.225.198` |
-| `OPERIX_AWS_ENABLED` | leave unset/false until publication is approved |
-| `OPERIX_STAGING_DEPLOY_ENABLED` | leave unset/false until host staging deployment is approved |
+| `OPERIX_AWS_ENABLED` | **repository** variable; leave unset/false until publication is approved |
+| `OPERIX_SUPPORT_PUBLICATION_APPROVED` | **repository** variable; `true` allows the `publish` job |
+| `OPERIX_STAGING_DEPLOY_ENABLED` | **repository** variable; leave unset/false until host staging deployment is approved |
+
+The three switches must be repository variables; job-level conditions cannot read environment variables.
+The full procedure and how to read a skipped run are in [RELEASE.md](RELEASE.md).
 
 All credentialed jobs follow successful test/security/image gates. Scanners receive read-only exported image
 archives; they never receive the Docker socket or application secrets. Images use unique immutable tags

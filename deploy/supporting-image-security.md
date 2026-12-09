@@ -67,3 +67,95 @@ expected to fail until actual remediation is supplied; the earlier green Phase 3
 run does not certify the broader gate. Deployment remains disabled. DNS, Nginx,
 CloudFormation, IAM, EC2 services and Tontin were not changed. Authenticated Access
 acceptance remains deferred until the intended Operix route is active.
+
+## December 2, 2026 refresh — patched candidates pass; adoption needs approval
+
+Every main run since November 18 failed the images job. New advisories affected the
+built PostgreSQL 16.15/Redis 7.4.11 candidates (busybox, OpenSSL, krb5, libxml2,
+libxslt, musl, zlib). The newest official same-line images still fail on their own:
+PostgreSQL 16.16 Alpine 3.24 (`f2f98726820d`) has 14 HIGH OS findings plus a
+vulnerable bundled gosu, and Redis 7.4.12 Alpine 3.21 (`c5d34a98396a`) has 3 HIGH busybox findings.
+
+The candidates now start from those two digests, keep the rebuilt gosu, and replace
+only the packages listed in [the candidate record](internal-support-candidates.md),
+using checksum-pinned, signature-verified official APKs. Workstation evidence (amd64):
+
+- `scan_support_images.py --candidates`: both images 0 HIGH/CRITICAL, no ignores.
+- `support_candidates_smoke.py`: Bookworm logical dump to fresh candidate restore,
+  candidate dump/restore, PostgreSQL restart, Redis same-volume continuity and
+  AOF/auth restart all pass; scratch cleanup verified; no existing volumes attached.
+
+Storage contracts are unchanged (`16-alpine-uid70`, `7.4-aof`): same majors, same
+Alpine release lines, same musl libc and UID/GID. These are minor-version changes only.
+
+Same-volume rehearsal (scratch volume, network none, synthetic data): a data directory
+initialized by official PostgreSQL 16.15 Alpine 3.24 (the live image's base) started under
+the 16.16 candidate with 5,000 Unicode/decimal rows identical by count, sum and content
+hash, a working index lookup, and `amcheck` `bt_index_check(heapallindexed)` passing.
+
+### Adoption record (December 3, 2026)
+
+Adopted on staging with release `1eeca74f673ec80acfeb65fcd8751168cecb85ed-47222580700-1`
+(run 47222580700; publish attempt 1, staging re-run as attempt 2):
+
+- Postgres 16.16 `operix-postgres@sha256:150f0ef709cc940bc30bd3dc5c4b8d393f08c029f9f795f45a8085c6092e7006`
+- Redis 7.4.12 `operix-redis@sha256:2bb17e7a7743367f3a47f8ff0a164e8a759212c9f231e24aa00ae5b341247d21`
+- pre-refresh backup `20261203T233419Z-pre-support-refresh-<release>.dump`; approval consumed as
+  `/etc/operix/support-refresh.applied-20261203T233433Z`; both pending migrations applied.
+
+`support-images.lock.json` now names these digests and the workflow is back on
+`publish --retain-support`, so application releases need no host approval. The procedure
+below applies to the next supporting-image refresh.
+
+### Adoption path
+
+For a refresh release, run publication without `--retain-support` (all seven images), still
+gated by `main`, the `operix-images` environment, AWS enablement and
+`OPERIX_SUPPORT_PUBLICATION_APPROVED=true`.
+
+On the host, `support-storage.py` still refuses every supporting-image change, except
+one exact, root-approved refresh with an unchanged storage contract and both volumes
+present. `deploy.sh` then:
+
+1. stops web/api (Operix-only maintenance; Tontin is never touched);
+2. takes a checksum-verified S3 backup from the **current** PostgreSQL;
+3. recreates only postgres/redis on their existing volumes and waits for health;
+4. records the new identity atomically, then consumes the approval (renamed to
+   `support-refresh.applied-<UTC>`), so it cannot be replayed;
+5. continues the normal release (second backup, migrations, health checks).
+
+If step 3 fails, Operix stays in maintenance. The marker still names the old images,
+the volumes are unchanged in place, and the backup path is printed. A rollback never
+changes supporting images. Automatic application rollback requires identical support
+identities, so it is not attempted across a refresh.
+
+Operator steps:
+
+1. Merge after review; confirm the main run's verify/security/images jobs pass.
+2. Let the main run publish; record the seven ECR digests from the publish summary.
+3. On the host, after the release is received, print the exact approval for review:
+   `python3 <release>/deploy/scripts/support-storage.py approval <release>/deploy/images.json /opt/ght/apps/operix/support-storage.json`
+4. If it shows only the expected postgres/redis digests, save it as
+   `/etc/operix/support-refresh.approved` (root:root, 0600) and run the approved deploy.
+5. Afterwards, re-lock `support-images.lock.json` to the new source release/digests
+   and restore `publish --retain-support` for application-only releases.
+
+### Application runtime (api/worker/migrate)
+
+The distroless `nodejs24-debian13` base carried two HIGH OpenSSL findings
+(CVE-2026-107494, CVE-2026-124709) that Debian marks `fix_deferred`. Policy forbids
+ignoring unfixed findings, and no Debian or distroless fix exists. Chainguard's Node
+image ships OpenSSL 4 without `libssl.so.3`, which Prisma 6's engine requires.
+
+The backend now builds and runs on `node:24-alpine3.24` by digest (same Node 24 major).
+The build stage is also musl, so Prisma engines and argon2 match the runtime. The runtime
+replaces only busybox, busybox-binsh, ssl_client and libcrypto3/libssl3 (3.5.10-r0), using
+the same checksum-pinned, signature-verified, offline, exact-inventory method as the
+supporting images. npm/npx/corepack/yarn are removed, and services still run as
+UID/GID 65532 on read-only filesystems. Unlike distroless, the runtime keeps busybox and
+apk; this is a deliberate trade for a patched OpenSSL.
+
+Workstation evidence (amd64): api/worker/migrate each have 0 HIGH/CRITICAL findings (Trivy
+0.61.1, exit 0, no ignores). On musl the Prisma engine loads and argon2 hashes/verifies.
+`deploy/tests/smoke.py` passes: all migrations, privilege hardening, routing, readiness,
+no seed accounts, append-only audit log, security headers and bootstrap dry run.

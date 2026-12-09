@@ -31,11 +31,17 @@ ENV = {"CI": "true", "GITHUB_REF": "refs/heads/main", "OPERIX_SUPPORT_PUBLICATIO
 
 class RetainedSupportContracts(unittest.TestCase):
     def test_lock_pins_live_digests_and_unchanged_build_and_startup_inputs(self):
-        self.assertEqual(release.retained_support(REGISTRY), LOCK)
-        self.assertEqual(LOCK["source_release"], "2d899cb8f3eab63f2b197a7e04e2efb8aa9ff7a5-39704047009-2")
-        self.assertTrue(LOCK["images"]["postgres"].endswith("@sha256:33341234955a890b4832395d16100bcc1bfd0812a38012e8d81b7404bc6eddf9"))
-        self.assertTrue(LOCK["images"]["redis"].endswith("@sha256:6aa8592b54375bb6c6a1f9f5030d62ce2349f51a59ca4a7dfe7df1da7bf571d5"))
+        with patch.object(release, "support_inputs", return_value=LOCK["build_inputs"]):
+            self.assertEqual(release.retained_support(REGISTRY), LOCK)
+        self.assertEqual(LOCK["source_release"], "1eeca74f673ec80acfeb65fcd8751168cecb85ed-47222580700-1")
+        self.assertTrue(LOCK["images"]["postgres"].endswith("@sha256:150f0ef709cc940bc30bd3dc5c4b8d393f08c029f9f795f45a8085c6092e7006"))
+        self.assertTrue(LOCK["images"]["redis"].endswith("@sha256:2bb17e7a7743367f3a47f8ff0a164e8a759212c9f231e24aa00ae5b341247d21"))
+
+    def test_lock_matches_the_current_support_build_inputs(self):
+        # The lock names the images built from today's reviewed inputs; any change to them
+        # makes retention refuse until a new refresh is published, adopted and re-locked.
         self.assertEqual(LOCK["build_inputs"], release.support_inputs())
+        self.assertEqual(release.retained_support(REGISTRY), LOCK)
 
     def test_lock_rejects_tags_account_repository_schema_storage_and_input_changes(self):
         mutations = [lambda m: m.update(schema=True), lambda m: m.update(source_release="main"),
@@ -105,7 +111,7 @@ class RetainedSupportContracts(unittest.TestCase):
                 raise subprocess.CalledProcessError(1, "Trivy")
 
         error = None
-        with patch.dict(os.environ, ENV), patch.object(release, "build", side_effect=(
+        with patch.dict(os.environ, ENV), patch.object(release, "support_inputs", return_value=LOCK["build_inputs"]),                 patch.object(release, "build", side_effect=(
                 subprocess.CalledProcessError(1, "build") if fault == "build" else None)), patch.object(release, "scan", side_effect=scan), \
                 patch.object(release, "run", side_effect=runner), patch.object(Path, "write_text", autospec=True, side_effect=write):
             try:
@@ -145,9 +151,9 @@ class RetainedSupportContracts(unittest.TestCase):
         self.assertIsInstance(error, ValueError)
         self.assertEqual(emitted, [])
 
-    def test_workflow_selects_retention_without_removing_candidate_security_gates(self):
+    def test_workflow_retains_locked_support_without_removing_candidate_security_gates(self):
         workflow = (ROOT / ".github/workflows/operix.yml").read_text()
-        self.assertIn("python3 deploy/scripts/release-images.py publish --retain-support", workflow)
+        self.assertIn("python3 deploy/scripts/release-images.py publish --retain-support\n", workflow)
         images_job = workflow.split("  images:", 1)[1].split("  publish:", 1)[0]
         for command in ("release-images.py build", "release-images.py scan", "scan_support_images.py",
                         "support_candidates_smoke.py", "OPERIX_SUPPORT_CANDIDATES=1", "scan_support_images.py --candidates"):
