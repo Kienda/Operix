@@ -57,7 +57,10 @@ setInterval(() => {
   windows.pruneExpired(Date.now());
 }, 60_000).unref();
 
-const identityOf = (req: Request) => {
+/** Buckets whose per-identity budget is shared by every client IP. */
+const CROSS_IP_BUCKETS = new Set(['login', 'password-reset']);
+
+const identityOf =(req: Request) => {
   const body = (req.body ?? {}) as Record<string, unknown>;
   const raw = [body.email, body.token, body.refreshToken].find((v) => typeof v === 'string') as
     string | undefined;
@@ -93,11 +96,13 @@ export class RateLimitGuard implements CanActivate {
     // A blocked IP must not keep allocating attacker-chosen identity counters.
     if (!ipCheck.allowed) reject(ipCheck.resetAt);
     const identity = identityOf(req);
-    // Rotating client IPs must not reset the login/MFA guessing budget. This is
-    // a temporary identity cooldown, not a permanent account-status change.
+    // Rotating client IPs must not reset the login guessing budget or let one
+    // email address be flooded with reset mail. This is a temporary identity
+    // cooldown, not a permanent account-status change.
     if (identity) {
+      const acrossIps = CROSS_IP_BUCKETS.has(bucket);
       const identityCheck = windows.hit(
-        `${bucket}:id:${identity}${bucket === 'login' ? '' : `:${ip}`}`,
+        `${bucket}:id:${identity}${acrossIps ? '' : `:${ip}`}`,
         perIdentity,
         windowMs,
         now,

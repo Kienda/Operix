@@ -20,6 +20,10 @@ import { assertDelegable, OWNER_ROLE_KEYS } from '../platform/delegation';
 import { assertCapacity } from '../platform/entitlements';
 
 const RESET_TOKEN_TTL_MS = 60 * 60 * 1000;
+// At most one reset email per account per minute, and a few per hour.
+const RESET_REQUEST_COOLDOWN_MS = 60 * 1000;
+const RESET_REQUEST_WINDOW_MS = 60 * 60 * 1000;
+const RESET_REQUESTS_PER_WINDOW = 3;
 const INVITATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 // Equalizes response time for unknown emails (argon2 verify of a throwaway hash).
 const DUMMY_HASH = argon2.hash(randomBytes(16).toString('hex'));
@@ -422,6 +426,27 @@ export class AuthService {
     const user = await this.db.user.findUnique({ where: { email: email.toLowerCase() } });
     // Always the same answer: this endpoint must not reveal whether an account exists.
     if (!user || user.status !== 'ACTIVE') return { success: true };
+    // Durable per-account throttle: survives restarts, IP rotation and multiple
+    // API instances. Over the limit we answer exactly as for a sent email, so
+    // the response neither reveals the account nor lets anyone flood its inbox.
+    const now = Date.now();
+    const [latest, recentCount] = await Promise.all([
+      this.db.passwordResetToken.findFirst({
+        where: { userId: user.id },
+        orderBy: { createdAt: 'desc' },
+        select: { createdAt: true },
+      }),
+      this.db.passwordResetToken.count({
+        where: { userId: user.id, createdAt: { gt: new Date(now - RESET_REQUEST_WINDOW_MS) } },
+      }),
+    ]);
+    if (
+      (latest && latest.createdAt.getTime() > now - RESET_REQUEST_COOLDOWN_MS) ||
+      recentCount >= RESET_REQUESTS_PER_WINDOW
+    ) {
+      logEvent('warn', 'password_reset_throttled', { userId: user.id });
+      return { success: true };
+    }
     const rawToken = randomBytes(32).toString('base64url');
     await this.db.$transaction([
       // Only the newest link works.

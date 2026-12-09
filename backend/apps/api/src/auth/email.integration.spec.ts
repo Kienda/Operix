@@ -25,7 +25,12 @@ import { MailService } from '../platform/mail.service';
 describe('password reset integration through mocked SMTP', () => {
   const db = {
     user: { findUnique: vi.fn() },
-    passwordResetToken: { create: vi.fn(), updateMany: vi.fn() },
+    passwordResetToken: {
+      create: vi.fn(),
+      updateMany: vi.fn(),
+      findFirst: vi.fn(),
+      count: vi.fn(),
+    },
     invitation: { create: vi.fn(), updateMany: vi.fn() },
     role: { findFirst: vi.fn() },
     organizationUser: { findFirst: vi.fn() },
@@ -44,6 +49,8 @@ describe('password reset integration through mocked SMTP', () => {
     });
     db.$transaction.mockResolvedValue([]);
     db.passwordResetToken.updateMany.mockResolvedValue({ count: 1 });
+    db.passwordResetToken.findFirst.mockResolvedValue(null);
+    db.passwordResetToken.count.mockResolvedValue(0);
     smtp.sendMail.mockResolvedValue({ accepted: ['controlled@operix.test'], rejected: [] });
   });
   it('returns success only after SMTP acceptance, storing only the token hash', async () => {
@@ -68,6 +75,25 @@ describe('password reset integration through mocked SMTP', () => {
   it('returns a generic response for unknown accounts without sending', async () => {
     db.user.findUnique.mockResolvedValue(null);
     await expect(auth().forgotPassword('unknown@operix.test')).resolves.toEqual({ success: true });
+    expect(smtp.sendMail).not.toHaveBeenCalled();
+  });
+  it('silently skips a reset requested within the per-account cooldown', async () => {
+    db.passwordResetToken.findFirst.mockResolvedValue({ createdAt: new Date(Date.now() - 5_000) });
+    await expect(auth().forgotPassword('controlled@operix.test')).resolves.toEqual({
+      success: true,
+    });
+    expect(db.passwordResetToken.create).not.toHaveBeenCalled();
+    expect(smtp.sendMail).not.toHaveBeenCalled();
+  });
+  it('silently skips resets once the hourly per-account quota is used', async () => {
+    db.passwordResetToken.findFirst.mockResolvedValue({
+      createdAt: new Date(Date.now() - 10 * 60_000),
+    });
+    db.passwordResetToken.count.mockResolvedValue(3);
+    await expect(auth().forgotPassword('controlled@operix.test')).resolves.toEqual({
+      success: true,
+    });
+    expect(db.passwordResetToken.create).not.toHaveBeenCalled();
     expect(smtp.sendMail).not.toHaveBeenCalled();
   });
   it('fails invitations and revokes the new link on SMTP failure', async () => {

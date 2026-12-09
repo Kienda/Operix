@@ -76,6 +76,27 @@ describe('public login identity cooldown', () => {
   });
 });
 
+describe('password reset identity cooldown', () => {
+  it('shares one email budget across rotating client IPs', () => {
+    const reflector = new Reflector();
+    vi.spyOn(reflector, 'getAllAndOverride').mockReturnValue('password-reset');
+    const guard = new RateLimitGuard(reflector);
+    const email = `reset-${randomUUID()}@operix.test`;
+    const attempt = (ip: string) =>
+      guard.canActivate({
+        getHandler: () => () => undefined,
+        getClass: () => class {},
+        switchToHttp: () => ({
+          getRequest: () => ({ ip, body: { email }, headers: {} }),
+          getResponse: () => ({ setHeader: vi.fn() }),
+        }),
+      } as unknown as ExecutionContext);
+    expect(attempt('198.51.100.1')).toBe(true);
+    expect(attempt('198.51.100.2')).toBe(true);
+    expect(() => attempt('198.51.100.3')).toThrow('Too many attempts');
+  });
+});
+
 describe('bounded authentication counters', () => {
   it('fails closed for new identities at capacity without evicting active quotas', () => {
     const store = new RateLimitStore(2);
