@@ -1,7 +1,7 @@
 /**
  * Grant (or revoke) the GHT Platform Super Admin role.
  *
- *   node dist/cli/grant-platform-admin.js --email info@globalhightech.com [--revoke] [--dry-run]
+ *   node dist/cli/grant-platform-admin.js --email info@globalhightech.com [--org-slug <slug>] [--revoke] [--dry-run]
  *
  * The person must already be an active member of the GHT organization (accept
  * the owner invitation from bootstrap-pilot first). The platform role is added
@@ -14,12 +14,46 @@ import 'reflect-metadata';
 import { PrismaClient, type Prisma } from '@operix/database';
 import { getSystemRole } from '@operix/permissions';
 
-const ORG_SLUG = process.env.GHT_ORG_SLUG ?? 'global-high-tech';
 const ROLE_KEY = 'platform_super_admin';
 
 function arg(name: string) {
   const index = process.argv.indexOf(`--${name}`);
   return index > -1 ? process.argv[index + 1] : undefined;
+}
+
+/**
+ * Which organization is GHT's control plane, in order:
+ * 1. --org-slug or GHT_ORG_SLUG, when given;
+ * 2. the organization GHT billing is already bound to (platform screens only
+ *    work there);
+ * 3. otherwise the single organization the person owns.
+ */
+async function resolveOrganization(tx: Prisma.TransactionClient, userId?: string) {
+  const slug = arg('org-slug') ?? process.env.GHT_ORG_SLUG;
+  if (slug) {
+    const bySlug = await tx.organization.findUnique({ where: { slug } });
+    if (!bySlug) throw new Error(`Organization ${slug} not found`);
+    return bySlug;
+  }
+  const billing = await tx.platformBillingSettings.findUnique({
+    where: { id: 'ght' },
+    include: { organization: true },
+  });
+  if (billing) return billing.organization;
+  const owned = userId
+    ? await tx.organizationUser.findMany({
+        where: { userId, isOwner: true, status: 'ACTIVE' },
+        include: { organization: true },
+      })
+    : [];
+  if (owned.length === 1) return owned[0].organization;
+  if (!owned.length)
+    throw new Error('This email owns no active organization. Accept the owner invitation first.');
+  throw new Error(
+    `This email owns several organizations; pass --org-slug one of: ${owned
+      .map((m) => m.organization.slug)
+      .join(', ')}`,
+  );
 }
 
 class DryRun extends Error {}
@@ -38,10 +72,9 @@ async function main() {
   try {
     await db.$transaction(
       async (tx: Prisma.TransactionClient) => {
-        const organization = await tx.organization.findUnique({ where: { slug: ORG_SLUG } });
-        if (!organization)
-          throw new Error(`Organization ${ORG_SLUG} not found; run bootstrap-pilot`);
         const user = await tx.user.findUnique({ where: { email } });
+        const organization = await resolveOrganization(tx, user?.id);
+        plan.push(`Organization ${organization.name} (${organization.slug})`);
         const member = user
           ? await tx.organizationUser.findUnique({
               where: {
