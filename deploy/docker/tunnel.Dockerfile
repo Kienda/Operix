@@ -37,7 +37,7 @@ FROM builder AS tunnel-tests
 # Upstream ICMP tests need a namespaced ping_group_range; set it only on docker run.
 CMD ["go", "test", "-mod=readonly", "-count=1", "./config", "./ingress", "./cmd/cloudflared/cliutil", "./validation"]
 
-FROM gcr.io/distroless/static-debian13:nonroot@sha256:aafe993665bf6200db38a02c11a9351e782a84b6a45e7f33b6695638c88e3931 AS tunnel
+FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5 AS tunnel
 LABEL org.opencontainers.image.source="https://github.com/cloudflare/cloudflared" \
       org.opencontainers.image.revision="002a5ccaf75a4e612bfa451063c1d82a2d13336b" \
       org.opencontainers.image.version="2026.10.2-operix.3" \
