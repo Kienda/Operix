@@ -1,0 +1,26 @@
+{
+  "candidate": "2026.10.2-operix.4",
+  "source": "002a5ccaf75a4e612bfa451063c1d82a2d13336b",
+  "dependency": "github.com/klauspost/compress@v1.20.2",
+  "image": "local/operix-tunnel:stabilization",
+  "local_image_identity": "sha256:72ff340e32843dd07f29d692eb4a2aafd25e27cb4d67ff3c39dd990070ab90e1",
+  "published": false,
+  "build": "passed; checksum and selected-graph guards enforced",
+  "smoke": "passed; non-root, version, valid/invalid ingress, route selection, invalid token file",
+  "upstream_suites": [
+    "config",
+    "ingress",
+    "cmd/cloudflared/cliutil",
+    "validation"
+  ],
+  "upstream_final_result": "all four passed on full unchanged rerun",
+  "initial_failure": "ICMP TestConcurrentRequestsToSameDst closed network socket; no tests skipped or weakened",
+  "scanner": "aquasec/trivy:0.61.1@sha256:91bcccab7cb503127b0d792db7c652c4e556c9ff30eeb0908b6ae1980d7727ad",
+  "scan_severity": "HIGH,CRITICAL",
+  "scan_exit_code": 0,
+  "scan_findings": {
+    "HIGH": 0,
+    "CRITICAL": 0
+  },
+  "scope": "local amd64 candidate; not published, deployed or production accepted"
+}
