@@ -1,0 +1,30 @@
+[
+  {
+    "test": "desktop-landing",
+    "url": "https://operix.globalhightech.com/",
+    "title": "Operix — Votre plateforme de gestion d’entreprise.",
+    "heading": "Operix — Votre plateforme de gestion d’entreprise.\nGérez mieux. Grandissez plus.",
+    "passed": true
+  },
+  {
+    "test": "desktop-login",
+    "url": "https://operix.globalhightech.com/login",
+    "title": "Operix",
+    "heading": "Connexion à Operix",
+    "passed": true
+  },
+  {
+    "test": "mobile-landing",
+    "url": "https://operix.globalhightech.com/",
+    "title": "Operix — Votre plateforme de gestion d’entreprise.",
+    "heading": "Operix — Votre plateforme de gestion d’entreprise.\nGérez mieux. Grandissez plus.",
+    "passed": true
+  },
+  {
+    "test": "mobile-login",
+    "url": "https://operix.globalhightech.com/login",
+    "title": "Operix",
+    "heading": "Connexion à Operix",
+    "passed": true
+  }
+]
