@@ -1,7 +1,7 @@
 # Operix release procedure
 
-A green `verify`/`security`/`images` run is **not** a release. Publication and staging deployment are
-separately approved and are controlled by three **repository** variables.
+Every push to `main` publishes and deploys once `verify`, `security` and `images` pass. Publication and
+staging deployment are controlled by three **repository** variables and any environment protection rules.
 
 ## The switches
 
@@ -23,8 +23,8 @@ OIDC role trusts only its own environment.
 ## Pipeline
 
 1. Merge a reviewed PR into `main`. The push starts *Operix verify, package and restricted staging*.
-2. Push runs verification jobs only. To publish, run the workflow manually on `main` with `publish` selected; select
-   `deploy` as well to request staging. Each environment still requires its separate approval.
+2. A push to `main` then publishes and deploys automatically. Required reviewers configured on the
+   `operix-images` or `operix-staging` environment still pause the run until approved. Pull requests never publish.
 3. `verify`, `security` and `images` must all succeed. Vulnerability scans fail on any HIGH/CRITICAL.
 4. `publish` builds, scans, smoke-tests and pushes the images. It reads them back by digest, writes
    `deploy/images.json` and uploads `operix/releases/<sha>-<run>-<attempt>.tar.gz`.

@@ -153,7 +153,7 @@ jobs:
 
   publish:
     needs: [verify, security, images]
-    if: success() && needs.verify.result == 'success' && needs.security.result == 'success' && needs.images.result == 'success' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.publish == true && vars.OPERIX_AWS_ENABLED == 'true' && vars.OPERIX_SUPPORT_PUBLICATION_APPROVED == 'true'
+    if: success() && needs.verify.result == 'success' && needs.security.result == 'success' && needs.images.result == 'success' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish == true)) && vars.OPERIX_AWS_ENABLED == 'true' && vars.OPERIX_SUPPORT_PUBLICATION_APPROVED == 'true'
     environment: operix-images
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -210,7 +210,7 @@ jobs:
 
   staging:
     needs: publish
-    if: inputs.deploy == true && vars.OPERIX_STAGING_DEPLOY_ENABLED == 'true'
+    if: (github.event_name == 'push' || inputs.deploy == true) && vars.OPERIX_STAGING_DEPLOY_ENABLED == 'true'
     environment: operix-staging
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -277,7 +277,7 @@ jobs:
             echo 'Deployment needs publication, explicit staging enablement and the separate operix-staging environment approval.'
             echo 'Host health and image identity verification run before a successful deployment receipt is recorded.'
             echo 'Authenticated live Playwright acceptance is a separate required release check; publication alone does not establish live acceptance.'
-            echo 'Publications require an explicit workflow_dispatch publish input; deployments additionally require its deploy input. Pushes never deploy automatically.'
+            echo 'Pushes to main publish and deploy automatically once every gate passes. Manual runs publish or deploy only when those inputs are selected.'
           } >> "$GITHUB_STEP_SUMMARY"
 
   # Read-only: explains on the run page why publish/staging ran or were skipped.
@@ -291,8 +291,8 @@ jobs:
       - name: Explain release eligibility
         env:
           REF: ${{ github.ref }}
-          REQUEST_PUBLISH: ${{ inputs.publish }}
-          REQUEST_DEPLOY: ${{ inputs.deploy }}
+          REQUEST_PUBLISH: ${{ github.event_name == 'push' || inputs.publish == true }}
+          REQUEST_DEPLOY: ${{ github.event_name == 'push' || inputs.deploy == true }}
           EVENT: ${{ github.event_name }}
           VERIFY: ${{ needs.verify.result }}
           SECURITY: ${{ needs.security.result }}
@@ -318,12 +318,11 @@ jobs:
             gate "branch (github.ref)" "$REF" refs/heads/main
             gate "repository variable OPERIX_AWS_ENABLED" "$AWS_ENABLED" true
             gate "repository variable OPERIX_SUPPORT_PUBLICATION_APPROVED" "$PUBLICATION_APPROVED" true
-            gate "event" "$EVENT" workflow_dispatch
-            gate "publish input" "$REQUEST_PUBLISH" true
+            gate "publish requested (push or input)" "$REQUEST_PUBLISH" true
             publish_blockers=("${blockers[@]}")
             gate "repository variable OPERIX_STAGING_DEPLOY_ENABLED" "$STAGING_ENABLED" true
             echo
-            gate "deploy input" "$REQUEST_DEPLOY" true
+            gate "deploy requested (push or input)" "$REQUEST_DEPLOY" true
             echo "Event: \`$EVENT\` / publish: **$PUBLISH** / staging: **$STAGING** / release: \`${RELEASE:-none}\`"
             echo
             echo "Switches are **repository** variables (Settings > Secrets and variables > Actions > Variables > Repository)."
@@ -332,7 +331,7 @@ jobs:
           if [[ $PUBLISH == skipped ]]; then
             echo "::warning title=Publish skipped::Not satisfied: ${publish_blockers[*]:-unknown}. See the run summary and deploy/RELEASE.md."
           elif [[ $STAGING == skipped ]]; then
-            echo "::notice title=Published, not deployed::Release $RELEASE is in ECR/S3; staging requires the deploy input and OPERIX_STAGING_DEPLOY_ENABLED."
+            echo "::notice title=Published, not deployed::Release $RELEASE is in ECR/S3; staging requires a push or the deploy input, and OPERIX_STAGING_DEPLOY_ENABLED."
           fi
 
   live-verification:
