@@ -9,11 +9,11 @@
     {
       "module": "github.com/klauspost/compress",
       "from": "v1.18.0",
-      "to": "v1.18.7",
-      "advisory": "CVE-2026-63209",
+      "to": "v1.20.2",
+      "advisory": "CVE-2026-63209; CVE-2026-116591 (GHSA-fpmh-frq8-7rj8)",
       "sum_lines": [
-        "github.com/klauspost/compress v1.18.7 h1:aUyZsS4kH3QTKurYhAOwAHxllVPnOthb3vPfnF1Ehjw=",
-        "github.com/klauspost/compress v1.18.7/go.mod h1:cwPg85FWrGar70rWktvGQj8/hthj3wpl0PGDogxkrSQ="
+        "github.com/klauspost/compress v1.20.2 h1:v5tiZvm1KGLyg5d5oXdXe3lsSPrbEUiKoXGia//I7Qo=",
+        "github.com/klauspost/compress v1.20.2/go.mod h1:LUdAzn7YLVvxLpc7y3V1m40wESHTgc1422pwwBSKYuI="
       ]
     },
     {
@@ -38,11 +38,11 @@
     }
   ],
   "lock_sha256": {
-    "go.mod": "dc571773286d5c775584665d4dc968b17fda220d0311137097f8393f444fbd54",
-    "go.sum": "b6fec08ec5fd13907c37b89079976e2501aaf1ac4e386a96e09fa26f9bf53415"
+    "go.mod": "9a6d4c443ea0802034f1bd73b10fff0c475eeda436b404bc49f5409410586df0",
+    "go.sum": "21a0fcb0fe82597877ebaed89f22c6125b3ec9c90951d7f707918273fe13ce31"
   },
   "toolchain": "go1.27.3",
-  "version": "2026.10.2-operix.3",
+  "version": "2026.10.2-operix.4",
   "platforms": [
     "linux/amd64",
     "linux/arm64"
