@@ -3,14 +3,16 @@
 
     python deploy/scripts/create-runtime-secret.py            # create (generates DB/Redis/JWT)
     python deploy/scripts/create-runtime-secret.py --update   # change SMTP and/or tunnel token only
+    python deploy/scripts/create-runtime-secret.py --add-evidence-key   # add the payment-evidence key once
 
-Database, Redis and JWT credentials are generated here with `secrets` and never shown.
+Database, Redis, JWT and payment-evidence credentials are generated here with `secrets` and never shown.
 Only values that cannot be generated are prompted for, without echo: the SMTP username
 and password, and the Cloudflare Tunnel connector token. The payload is validated with the
 same code the host uses, handed to the AWS CLI through a private temporary file (never a
 command-line argument), and the file is overwritten and deleted afterwards.
 """
 import argparse
+import base64
 import getpass
 import importlib.util
 import json
@@ -56,6 +58,17 @@ def ask(label, required=True):
             return value or None
 
 
+def evidence_key():
+    return base64.b64encode(secrets.token_bytes(32)).decode()
+
+
+def add_evidence_key(secret):
+    """Add the key once. Replacing it would make every stored evidence file unreadable."""
+    if "OPERIX_PAYMENT_EVIDENCE_KEY" in secret:
+        raise ValueError("a payment evidence key already exists and is never replaced")
+    return {**secret, "OPERIX_PAYMENT_EVIDENCE_KEY": evidence_key()}
+
+
 def validate(secret):
     # Exactly what the host will do at release time, into a throwaway directory.
     with tempfile.TemporaryDirectory() as scratch:
@@ -64,23 +77,32 @@ def validate(secret):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--update", action="store_true", help="keep generated credentials; replace SMTP and/or tunnel token")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--update", action="store_true", help="keep generated credentials; replace SMTP and/or tunnel token")
+    mode.add_argument("--add-evidence-key", action="store_true", help="generate the payment-evidence key if absent; changes nothing else")
     args = parser.parse_args()
+    changing = args.update or args.add_evidence_key
 
     exists = aws("secretsmanager", "describe-secret", "--secret-id", NAME, "--query", "ARN", "--output", "text")
-    if args.update:
+    if changing:
         if exists.returncode != 0:
             sys.exit(f"{NAME} does not exist yet; run without --update first.")
         current = aws("secretsmanager", "get-secret-value", "--secret-id", NAME, "--query", "SecretString", "--output", "text")
         if current.returncode != 0:
             sys.exit("Unable to read the current secret (check your permissions).")
         secret = json.loads(current.stdout)
-        print("Leave a field empty to keep its current value.")
-        for key, label in [("SMTP_USER", "SMTP username"), ("SMTP_PASSWORD", "SMTP password / app password"),
-                           ("CLOUDFLARE_TUNNEL_TOKEN", "Cloudflare Tunnel token")]:
-            value = ask(label, required=False)
-            if value:
-                secret[key] = value
+        if args.add_evidence_key:
+            try:
+                secret = add_evidence_key(secret)
+            except ValueError as error:
+                sys.exit(f"Not saved: {error}")
+        else:
+            print("Leave a field empty to keep its current value.")
+            for key, label in [("SMTP_USER", "SMTP username"), ("SMTP_PASSWORD", "SMTP password / app password"),
+                               ("CLOUDFLARE_TUNNEL_TOKEN", "Cloudflare Tunnel token")]:
+                value = ask(label, required=False)
+                if value:
+                    secret[key] = value
     else:
         if exists.returncode == 0:
             sys.exit(f"{NAME} already exists. Use --update; generated credentials are never replaced "
@@ -91,6 +113,7 @@ def main():
             "DB_APP_PASSWORD": secrets.token_hex(32),
             "REDIS_PASSWORD": secrets.token_hex(32),
             "JWT_ACCESS_SECRET": secrets.token_hex(48),
+            "OPERIX_PAYMENT_EVIDENCE_KEY": evidence_key(),
             "SMTP_USER": ask("SMTP username (e.g. the Google Workspace sender address)"),
             "SMTP_PASSWORD": ask("SMTP password (Google: a 16-character app password)"),
         }
@@ -104,7 +127,7 @@ def main():
         sys.exit(f"Not saved: {error}")
     fields = sorted(secret)
     payload = json.dumps(secret)
-    if args.update:
+    if changing:
         result = aws("secretsmanager", "put-secret-value", "--secret-id", NAME, payload=payload)
     else:
         result = aws("secretsmanager", "create-secret", "--name", NAME, "--kms-key-id", KMS_KEY,
@@ -115,7 +138,7 @@ def main():
         # AWS CLI errors never echo the secret string; keep only the first line.
         sys.exit("AWS rejected the request: " + (result.stderr.strip().splitlines() or ["unknown error"])[-1])
     arn = json.loads(result.stdout).get("ARN", NAME)
-    print(f"{'Updated' if args.update else 'Created'} {arn}")
+    print(f"{'Updated' if changing else 'Created'} {arn}")
     print("Fields stored (values not displayed):", ", ".join(fields))
 
 

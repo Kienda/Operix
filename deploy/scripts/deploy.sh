@@ -47,12 +47,19 @@ rollback_compatible() {
     python3 "$RELEASE/deploy/scripts/image-manifest.py" "$PREVIOUS/deploy/images.json" "$ECR_REGISTRY" "$(basename "$PREVIOUS")" > /dev/null &&
     [[ $(python3 "$RELEASE/deploy/scripts/support-storage.py" check "$PREVIOUS/deploy/images.json" "$BASE/support-storage.json") == unchanged ]]
 }
+# Stored payment evidence is readable only with the key that encrypted it.
+evidence_key_kept() {
+  [[ ! -f $1/evidence-key-fingerprint ]] || cmp -s "$1/evidence-key-fingerprint" "$2/evidence-key-fingerprint"
+}
 if [[ $2 == deploy ]]; then
   [[ ! -e $SECRETS_DIR ]] || { echo 'Release already prepared; use a new run attempt'; exit 1; }
   python3 "$RELEASE/deploy/scripts/prepare-secrets.py" "$SECRETS_DIR"
   [[ $PROXY_MODE != tunnel || -f $SECRETS_DIR/tunnel_token ]] || { echo 'PROXY_MODE=tunnel needs CLOUDFLARE_TUNNEL_TOKEN in the runtime secret'; exit 1; }
   if [[ -n $PREVIOUS && -f $PREVIOUS/runtime/credential-fingerprint ]]; then
     cmp -s "$PREVIOUS/runtime/credential-fingerprint" "$SECRETS_DIR/credential-fingerprint" || { echo 'Database/Redis credential rotation requires a separate approved procedure'; exit 1; }
+  fi
+  if [[ -n $PREVIOUS ]]; then
+    evidence_key_kept "$PREVIOUS/runtime" "$SECRETS_DIR" || { echo 'Payment evidence key is missing or changed; restore the original key in the runtime secret'; exit 1; }
   fi
 else
   [[ -f $SECRETS_DIR/api.json && -n $PREVIOUS ]] || exit 1

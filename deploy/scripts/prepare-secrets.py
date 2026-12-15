@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Retrieve only the approved Operix secret and materialize service-specific files."""
+import base64
 import hashlib
 import json
 import os
@@ -15,7 +16,7 @@ def validate(secret, *, require_tunnel=False):
     if not isinstance(secret, dict):
         raise ValueError("Secret must be a JSON object")
     required = {"DB_ADMIN_PASSWORD", "DB_MIGRATE_PASSWORD", "DB_APP_PASSWORD", "REDIS_PASSWORD", "JWT_ACCESS_SECRET", "SMTP_USER", "SMTP_PASSWORD"}
-    optional = {"CLOUDFLARE_TUNNEL_TOKEN"}
+    optional = {"CLOUDFLARE_TUNNEL_TOKEN", "OPERIX_PAYMENT_EVIDENCE_KEY"}
     if not required <= set(secret) <= required | optional or any(not isinstance(v, str) or not v for v in secret.values()):
         raise ValueError("Secret must have exactly the documented nonempty fields")
     tunnel = secret.get("CLOUDFLARE_TUNNEL_TOKEN")
@@ -23,6 +24,9 @@ def validate(secret, *, require_tunnel=False):
         raise ValueError("Tunnel mode requires the dedicated connector token")
     if tunnel is not None and not re.fullmatch(r"[A-Za-z0-9+/=_-]{100,4096}", tunnel):
         raise ValueError("Tunnel token must be the connector token issued by Cloudflare")
+    evidence = secret.get("OPERIX_PAYMENT_EVIDENCE_KEY")
+    if evidence is not None and not valid_evidence_key(evidence):
+        raise ValueError("Payment evidence key must be 32 random bytes in standard base64")
     for key in required - {"SMTP_USER", "SMTP_PASSWORD"}:
         if not re.fullmatch(r"[A-Fa-f0-9]{64,128}", secret[key]):
             raise ValueError("Database, Redis and JWT values must be independently generated hex secrets")
@@ -30,6 +34,15 @@ def validate(secret, *, require_tunnel=False):
         raise ValueError("Independent credentials are required")
     if any(re.search(r"GENERATE_|SET_PROVIDER|REPLACE_", v) for v in secret.values()):
         raise ValueError("Placeholder credentials are forbidden")
+
+
+def valid_evidence_key(value):
+    """Canonical base64 of exactly 32 bytes, as the API's AES-256-GCM evidence store needs."""
+    try:
+        raw = base64.b64decode(value, validate=True)
+    except ValueError:
+        return False
+    return len(raw) == 32 and base64.b64encode(raw).decode() == value
 
 
 def credential_fingerprint(secret):
@@ -51,7 +64,13 @@ def prepare(secret, target):
         save(filename, secret[field])
     def url(user, key):
         return f"postgresql://{user}:{quote(secret[key], safe='')}@postgres:5432/operix?schema=public&connection_limit=8"
-    save("api.json", json.dumps({"DATABASE_URL": url("operix_app", "DB_APP_PASSWORD"), **{k: secret[k] for k in ["JWT_ACCESS_SECRET", "SMTP_USER", "SMTP_PASSWORD"]}}))
+    evidence = secret.get("OPERIX_PAYMENT_EVIDENCE_KEY")
+    api = {"DATABASE_URL": url("operix_app", "DB_APP_PASSWORD"), **{k: secret[k] for k in ["JWT_ACCESS_SECRET", "SMTP_USER", "SMTP_PASSWORD"]}}
+    if evidence is not None:
+        api["OPERIX_PAYMENT_EVIDENCE_KEY"] = evidence
+        # Lets deploy.sh refuse a lost or replaced key, which would make stored evidence unreadable.
+        save("evidence-key-fingerprint", hashlib.sha256(evidence.encode()).hexdigest())
+    save("api.json", json.dumps(api))
     save("migrate.json", json.dumps({"DATABASE_URL": url("operix_migrator", "DB_MIGRATE_PASSWORD")}))
     save("worker.json", json.dumps({"DATABASE_URL": url("operix_app", "DB_APP_PASSWORD"), "REDIS_URL": f"redis://:{secret['REDIS_PASSWORD']}@redis:6379/0"}))
     if tunnel is not None:
