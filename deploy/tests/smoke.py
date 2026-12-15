@@ -5,6 +5,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import base64
 import secrets
 import subprocess
 import tempfile
@@ -28,7 +29,8 @@ with tempfile.TemporaryDirectory(prefix="operix-smoke-") as directory:
     release_state = Path(directory) / "release-state"
     release_state.mkdir()
     secret = {k: secrets.token_hex(48) for k in ["DB_ADMIN_PASSWORD", "DB_MIGRATE_PASSWORD", "DB_APP_PASSWORD", "REDIS_PASSWORD", "JWT_ACCESS_SECRET"]}
-    secret.update(SMTP_USER="smoke-only", SMTP_PASSWORD=secrets.token_hex(32))
+    secret.update(SMTP_USER="smoke-only", SMTP_PASSWORD=secrets.token_hex(32),
+                  OPERIX_PAYMENT_EVIDENCE_KEY=base64.b64encode(secrets.token_bytes(32)).decode())
     prepare.prepare(secret, target)
     env = {**os.environ, "ECR_REGISTRY": "local", "IMAGE_TAG": os.environ.get("SMOKE_TAG", "test"),
            "RELEASE_SHA": "a" * 40, "SECRETS_DIR": str(target),

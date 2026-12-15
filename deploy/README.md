@@ -311,6 +311,23 @@ encrypted, checksummed synthetic S3 object. Do not run it automatically in CI or
 `python3 -m unittest discover -s deploy/tests -v` fault-tests these workflows with fake
 Docker/AWS transports; it does not start containers, send mail or make cloud writes.
 
+### Payment evidence key
+
+Uploaded proofs of subscription payment are encrypted with `OPERIX_PAYMENT_EVIDENCE_KEY`, an optional
+field of the runtime secret (32 random bytes, base64) that only the API receives. Without it, uploads
+are refused and *Paiements GHT* shows a warning. Add it once, then deploy a release that contains this
+support (older releases reject the unknown field when they are deployed):
+
+```bash
+AWS_PROFILE=<operator profile> python deploy/scripts/create-runtime-secret.py --add-evidence-key
+```
+
+The key is generated locally, never displayed, and never replaced. Losing or changing it makes
+existing evidence permanently unreadable, so `deploy.sh` refuses a release whose key is missing or
+different from the running one. Database backups do not contain the key: keep a separate,
+access-controlled copy. Rolling back to a release without the key only disables evidence until the
+next deploy. There is no re-encryption tooling, so rotation needs its own reviewed procedure.
+
 ### Runtime token continuity
 
 The pure `prepare-secrets.py` validator can inspect a secret in memory without creating

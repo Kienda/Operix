@@ -1,6 +1,9 @@
+import base64
 import importlib.util
 import json
 import os
+import re
+import shutil
 from pathlib import Path
 import subprocess
 import tempfile
@@ -75,6 +78,65 @@ class SecretTests(unittest.TestCase):
                     module.prepare({**self.secret(), "CLOUDFLARE_TUNNEL_TOKEN": bad}, Path(directory) / "c")
             with self.assertRaises(ValueError):
                 module.prepare({**self.secret(), "UNEXPECTED": "x"}, Path(directory) / "d")
+
+    def test_optional_payment_evidence_key_reaches_only_the_api(self):
+        key = base64.b64encode(bytes(range(32))).decode()
+        with tempfile.TemporaryDirectory() as directory:
+            without, with_key = Path(directory) / "a", Path(directory) / "b"
+            module.prepare(self.secret(), without)
+            self.assertNotIn("OPERIX_PAYMENT_EVIDENCE_KEY", (without / "api.json").read_text())
+            self.assertFalse((without / "evidence-key-fingerprint").exists())
+            module.prepare({**self.secret(), "OPERIX_PAYMENT_EVIDENCE_KEY": key}, with_key)
+            self.assertEqual(json.loads((with_key / "api.json").read_text())["OPERIX_PAYMENT_EVIDENCE_KEY"], key)
+            for name in ["migrate.json", "worker.json", "evidence-key-fingerprint"]:
+                self.assertNotIn(key, (with_key / name).read_text())
+            # Adding the key is not a database credential rotation.
+            self.assertEqual((without / "credential-fingerprint").read_text(),
+                             (with_key / "credential-fingerprint").read_text())
+            for bad in ["short", "a" * 64, base64.b64encode(b"x" * 31).decode(), key + "\n",
+                        "GENERATE_32_RANDOM_BYTES_AS_BASE64"]:
+                with self.assertRaises(ValueError):
+                    module.validate({**self.secret(), "OPERIX_PAYMENT_EVIDENCE_KEY": bad})
+
+    @unittest.skipUnless(shutil.which("node"), "node is required")
+    def test_container_loader_accepts_the_prepared_evidence_key(self):
+        key = base64.b64encode(bytes(range(32))).decode()
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "runtime"
+            module.prepare({**self.secret(), "OPERIX_PAYMENT_EVIDENCE_KEY": key}, target)
+            env = {**os.environ, "OPERIX_SECRET_FILE": str(target / "api.json"),
+                   "NODE_ENV": "production", "SEED_DEMO_DATA": "false"}
+            result = subprocess.run(
+                ["node", "-r", str(ROOT / "deploy/docker/runtime-env.cjs"), "-p",
+                 "Buffer.from(process.env.OPERIX_PAYMENT_EVIDENCE_KEY, 'base64').length"],
+                env=env, capture_output=True, text=True, check=True)
+            self.assertEqual(result.stdout.strip(), "32")
+
+    def test_evidence_key_is_generated_once_and_never_replaced(self):
+        create_spec = importlib.util.spec_from_file_location(
+            "create_runtime_secret", ROOT / "deploy/scripts/create-runtime-secret.py")
+        create = importlib.util.module_from_spec(create_spec)
+        create_spec.loader.exec_module(create)
+        added = create.add_evidence_key(self.secret())
+        module.validate(added)
+        self.assertEqual({k: v for k, v in added.items() if k != "OPERIX_PAYMENT_EVIDENCE_KEY"}, self.secret())
+        with self.assertRaises(ValueError):
+            create.add_evidence_key(added)
+
+    @unittest.skipIf(os.name == "nt", "runs the host shell guard; covered on Linux CI")
+    def test_deploy_refuses_a_lost_or_replaced_evidence_key(self):
+        script = (ROOT / "deploy/scripts/deploy.sh").read_text()
+        guard = re.search(r"^evidence_key_kept\(\) \{.*?^\}", script, re.M | re.S).group()
+        for old, new, kept in [(None, None, True), (None, "k1", True), ("k1", "k1", True),
+                               ("k1", "k2", False), ("k1", None, False)]:
+            with self.subTest(old=old, new=new), tempfile.TemporaryDirectory() as directory:
+                for name, value in [("old", old), ("new", new)]:
+                    (Path(directory) / name).mkdir()
+                    if value:
+                        (Path(directory) / name / "evidence-key-fingerprint").write_text(value)
+                result = subprocess.run(["bash", "-c", guard + "\nevidence_key_kept old new"],
+                                        cwd=directory, capture_output=True)
+                self.assertEqual(result.returncode == 0, kept)
 
 
 def compose_config(*overlays):
