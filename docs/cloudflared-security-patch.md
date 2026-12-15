@@ -1,5 +1,23 @@
 # Temporary internally built cloudflared
 
+## December 13 stabilization candidate
+
+The approved publication attempt for `7722ea3` was blocked by the fresh image
+gate: the tunnel binary embeds compress v1.18.7, affected by
+[CVE-2026-116591 / GHSA-fpmh-frq8-7rj8](https://github.com/klauspost/compress/security/advisories/GHSA-fpmh-frq8-7rj8).
+The advisory fixes the zstd decoder panic in v1.20.2. Candidate
+`2026.10.2-operix.4` changes only the existing compress patch to v1.20.2; the
+upstream source commit, Go toolchain, go-jose and x/net patches stay unchanged.
+Module checksums were obtained with the pinned Go toolchain and sum database.
+The Docker build retains its upstream lock and selected-module-graph comparisons.
+Candidate build, smoke, all four upstream suites (after an ICMP socket failure
+on the initial attempt), and the unchanged HIGH/CRITICAL scan passed. Exact local
+identity and evidence scope are in
+`deploy/docker/cloudflared/stabilization-20261213.json`. The historical validation file below does not describe this new candidate.
+Publication of the changed source and deployment require their separate approvals.
+
+## Historical baseline
+
 Operix temporarily builds `2026.10.2-operix.2` from official Cloudflare source because
 the official 2026.10.1 and 2026.10.2 binaries embed `github.com/klauspost/compress`
 v1.18.0 (CVE-2026-63209) and `github.com/go-jose/go-jose/v4` v4.1.4 (CVE-2026-116587,
