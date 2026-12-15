@@ -162,6 +162,16 @@ class ImageReleaseContracts(unittest.TestCase):
         self.assertNotIn("always()", publish)
         self.assertIn("--severity", (ROOT / "deploy/scripts/release-images.py").read_text())
 
+    def test_push_to_main_publishes_and_deploys_but_pull_requests_cannot(self):
+        workflow = (ROOT / ".github/workflows/operix.yml").read_text()
+        publish = workflow.split("\n  publish:\n", 1)[1].split("\n  staging:\n", 1)[0]
+        staging = workflow.split("\n  staging:\n", 1)[1].split("\n  release-summary:\n", 1)[0]
+        self.assertIn("github.ref == 'refs/heads/main'", publish)
+        self.assertIn("(github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish == true))", publish)
+        self.assertIn("needs: publish", staging)
+        self.assertIn("(github.event_name == 'push' || inputs.deploy == true) && vars.OPERIX_STAGING_DEPLOY_ENABLED == 'true'", staging)
+        self.assertNotIn("always()", staging)
+
     def test_release_status_explains_skips_without_credentials(self):
         workflow = (ROOT / ".github/workflows/operix.yml").read_text()
         status = re.split(r"\n  [a-z-]+:\n", workflow.split("\n  release-status:\n", 1)[1], maxsplit=1)[0]
