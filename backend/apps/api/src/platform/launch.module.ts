@@ -13,6 +13,7 @@ import {
   CustomerNotificationsController,
   ReminderController,
 } from './commercial-notifications';
+import { CompanyRoles } from './company-roles';
 @Module({
   controllers: [
     SystemController,
@@ -26,6 +27,6 @@ import {
     CustomerNotificationsController,
     ReminderController,
   ],
-  providers: [SubscriptionBillingService, CommercialNotifications, SystemStatus],
+  providers: [SubscriptionBillingService, CommercialNotifications, CompanyRoles, SystemStatus],
 })
 export class LaunchModule {}

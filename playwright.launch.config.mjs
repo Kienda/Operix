@@ -1,7 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 import { randomBytes } from "node:crypto";
 process.env.OPERIX_BROWSER_MODULE_ALLOWLIST =
-  "core,crm,sales,projects,finance,documents,inventory,procurement,platform";
+  "core,crm,sales,projects,finance,documents,inventory,platform";
 process.env.OPERIX_PAYMENT_EVIDENCE_KEY = randomBytes(32).toString("base64");
 export default defineConfig({
   testDir: "e2e",

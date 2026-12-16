@@ -97,7 +97,7 @@ services:
       INVITE_LINK_IN_RESPONSE: 'false'
       REQUEST_LOGGING: 'true'
       # 'platform' only reaches roles holding platform.* permissions (GHT's control plane).
-      OPERIX_MODULE_ALLOWLIST: core,crm,sales,projects,platform
+      OPERIX_MODULE_ALLOWLIST: core,crm,sales,projects,finance,documents,inventory,platform
       MAIL_DRIVER: smtp
       MAIL_FROM: ${MAIL_FROM:?set MAIL_FROM}
       SMTP_HOST: ${SMTP_HOST:?set SMTP_HOST}

@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { LogOut, ShieldCheck, ShieldOff } from 'lucide-react';
 import { auth, session as store } from '../api.js';
-import { t } from '../i18n.js';
+import { roleName, t } from '../i18n.js';
 import { DefinitionList, Field, FormError, Notice, PageHeader, useToast } from '../ui.jsx';
 import { LanguageSwitch } from '../auth-screens.jsx';
 import PasswordInput from '../password-input.jsx';
@@ -146,7 +146,7 @@ export default function Account({ session, required, onSignOut }) {
             items={[
               [t('common.name'), `${session.user.firstName} ${session.user.lastName}`],
               [t('common.email'), session.user.email],
-              [t('team.role'), session.role?.name],
+              [t('team.role'), roleName(session.role)],
               [t('team.branches'), session.branches?.map((b) => b.name).join(', ')],
               [t('nav.workspace'), session.organization.name],
             ]}

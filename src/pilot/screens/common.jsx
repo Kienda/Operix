@@ -3,6 +3,8 @@ import { organization } from '../api.js';
 import { t } from '../i18n.js';
 import { Field } from '../ui.jsx';
 
+export const COUNTRIES = ['GN', 'US', 'SN', 'ML', 'CI', 'SL', 'LR', 'FR', 'CA', 'GB'];
+
 /** Active colleagues the caller may assign; empty (not an error) when the caller cannot assign. */
 export function useDirectory(enabled = true) {
   const [people, setPeople] = useState([]);

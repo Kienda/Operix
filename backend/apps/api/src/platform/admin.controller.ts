@@ -45,6 +45,7 @@ import {
   canDelegateRole,
   OWNER_ROLE_KEYS,
 } from './delegation';
+import { companyRoleOffered } from './company-roles';
 
 const CURRENCIES = ['USD', 'EUR', 'GNF'];
 const validTimezone = (tz: string) => {
@@ -102,8 +103,8 @@ export class AdminController {
     private readonly auth: AuthService,
   ) {}
 
-  @Get() get(@Req() r: AuthenticatedRequest) {
-    return this.db.organization.findUnique({
+  @Get() async get(@Req() r: AuthenticatedRequest) {
+    const organization = await this.db.organization.findUniqueOrThrow({
       where: { id: r.auth.organizationId },
       select: {
         id: true,
@@ -125,6 +126,13 @@ export class AdminController {
         },
       },
     });
+    return {
+      ...organization,
+      limits: {
+        users: r.auth.entitlementPolicy?.maxUsers ?? null,
+        branches: r.auth.entitlementPolicy?.maxBranches ?? null,
+      },
+    };
   }
 
   @RequirePermissions('settings.manage') @Patch() async update(
@@ -246,7 +254,10 @@ export class AdminController {
     ]);
     const allowed = assignableRoleKeys(organization.settings);
     return roles
-      .filter((role) => canDelegateRole(r.auth, role, allowed))
+      .filter(
+        (role) =>
+          canDelegateRole(r.auth, role, allowed) && companyRoleOffered(r.auth, role.systemKey),
+      )
       .map((role) => ({
         id: role.id,
         name: role.name,
@@ -423,12 +434,16 @@ export class AdminController {
         expiresAt: true,
         createdAt: true,
         invitedBy: true,
-        role: { select: { id: true, name: true } },
+        role: { select: { id: true, name: true, systemKey: true } },
       },
       orderBy: { createdAt: 'desc' },
     });
     const now = new Date();
-    return rows.map((row) => ({ ...row, expired: row.expiresAt <= now }));
+    return rows.map((row) => ({
+      ...row,
+      role: row.role && { id: row.role.id, name: row.role.name, key: row.role.systemKey },
+      expired: row.expiresAt <= now,
+    }));
   }
 
   @RequirePermissions('users.manage') @Delete('invitations/:id') revokeInvitation(

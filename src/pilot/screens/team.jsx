@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { MailPlus, Pencil, ShieldAlert, ShieldCheck, UserCheck, UserX, XCircle } from 'lucide-react';
 import { organization } from '../api.js';
-import { t } from '../i18n.js';
+import { roleHint, roleName, t } from '../i18n.js';
+import Establishments from './establishments.jsx';
 import { date } from '../format.js';
 import { ConfirmDialog, Dialog, Field, FormError, Notice, PageHeader, StateView, StatusBadge, useResource, useToast } from '../ui.jsx';
 
@@ -28,13 +29,13 @@ function BranchChoices({ session, value, onChange, allowAll }) {
 function RoleSelect({ roles, value, onChange }) {
   const selected = roles.find((r) => r.id === value);
   return (
-    <Field label={t('team.role')} hint={selected?.description} required>
+    <Field label={t('team.role')} hint={roleHint(selected)} required>
       {(p) => (
         <select {...p} required value={value} onChange={(e) => onChange(e.target.value)}>
           <option value="">{t('common.select')}</option>
           {roles.map((r) => (
             <option key={r.id} value={r.id}>
-              {r.name}
+              {roleName(r)}
             </option>
           ))}
         </select>
@@ -141,7 +142,7 @@ function AccessDialog({ session, member, roles, onClose, onDone }) {
           <legend>{t('team.assignedRoles')}</legend>
           {[...new Map([...roles, ...(member.roles ?? [member.role].filter(Boolean))].map((r) => [r.id, r])).values()].map((r) => (
             <label key={r.id}><input type="checkbox" checked={roleIds.includes(r.id)}
-              onChange={() => setRoleIds(roleIds.includes(r.id) ? roleIds.filter((id) => id !== r.id) : [...roleIds, r.id])} />{r.name}</label>
+              onChange={() => setRoleIds(roleIds.includes(r.id) ? roleIds.filter((id) => id !== r.id) : [...roleIds, r.id])} />{roleName(r)}</label>
           ))}
         </fieldset>
         <BranchChoices session={session} value={branchIds} onChange={setBranchIds} allowAll={allowAll} />
@@ -209,7 +210,7 @@ export default function Team({ session }) {
                           <b>{m.user.firstName} {m.user.lastName}</b>
                           <small className="px-cell-sub">{m.user.email}</small>
                         </td>
-                        <td data-label={t('team.role')}>{(m.roles ?? [m.role].filter(Boolean)).map((r) => r.name).join(', ') || t('common.noRole')}{m.isOwner ? ` · ${t('team.owner')}` : ''}</td>
+                        <td data-label={t('team.role')}>{(m.roles ?? [m.role].filter(Boolean)).map(roleName).join(', ') || t('common.noRole')}{m.isOwner && !(m.roles ?? [m.role]).some((r) => r?.key === 'company_owner') ? ` · ${t('team.owner')}` : ''}</td>
                         <td data-label={t('team.branches')}>{branchLabel(m.branchIds)}</td>
                         <td data-label={t('team.mfa')}>
                           {m.user.mfaEnabled ? (
@@ -259,7 +260,7 @@ export default function Team({ session }) {
                   <div>
                     <b>{inv.email}</b>
                     <span>
-                      {inv.role?.name} · {branchLabel(inv.branchIds)} ·{' '}
+                      {roleName(inv.role)} · {branchLabel(inv.branchIds)} ·{' '}
                       {inv.expired ? <strong className="px-overdue">{t('team.expired')}</strong> : t('team.expires', { date: date(inv.expiresAt) })}
                     </span>
                   </div>
@@ -272,6 +273,7 @@ export default function Team({ session }) {
           )}
         </StateView>
       </section>
+      {orgWide(session) && session.permissions.includes('settings.manage') && <Establishments />}
       {dialog?.type === 'invite' && <InviteDialog session={session} roles={roles.data ?? []} onClose={() => setDialog(null)} onDone={reload} />}
       {dialog?.type === 'access' && <AccessDialog session={session} member={dialog.member} roles={roles.data ?? []} onClose={() => setDialog(null)} onDone={reload} />}
       {dialog?.type === 'suspend' && (
