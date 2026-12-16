@@ -1,5 +1,16 @@
 # Temporary internally built cloudflared
 
+## December 16 Go and x/net update
+
+The image gate on pull request 52 reported seven HIGH findings in the tunnel binary
+(Go 1.27.3 and x/net v0.62.0) and five in the Postgres image's gosu (Go 1.27.3):
+CVE-2026-97044, CVE-2026-97047, CVE-2026-97048, CVE-2026-97049 and CVE-2026-97053.
+Candidate `2026.10.2-operix.5` is built with Go 1.27.5 and x/net v0.64.0, which requires
+newer x/crypto, x/sys, x/term and x/text; `go get` also moved x/sync. The upstream source
+commit, compress and go-jose patches are unchanged, and the lock, go.sum and module-graph
+comparisons remain enforced. A local amd64 build passed the smoke test, the four upstream
+suites and the unchanged HIGH/CRITICAL scan.
+
 ## December 13 stabilization candidate
 
 The approved publication attempt for `7722ea3` was blocked by the fresh image

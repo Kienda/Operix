@@ -210,7 +210,7 @@ class DeploymentContracts(unittest.TestCase):
         self.assertIn("--token-file", tunnel["command"])
         self.assertTrue(tunnel["image"].endswith("/operix-tunnel@sha256:" + "b" * 64))
         dockerfile = (ROOT / "deploy/docker/tunnel.Dockerfile").read_text()
-        self.assertRegex(dockerfile, r"golang:1\.27\.3-bookworm@sha256:[0-9a-f]{64}")
+        self.assertRegex(dockerfile, r"golang:1\.27\.5-bookworm@sha256:[0-9a-f]{64}")
         self.assertIn("ADD --checksum=sha256:", dockerfile)
         self.assertIn("GOTOOLCHAIN=local", dockerfile)
         self.assertIn("USER 65532:65532", dockerfile)

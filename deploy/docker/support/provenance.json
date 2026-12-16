@@ -17,8 +17,8 @@
       "commit": "6456aaa0f3c854d199d0f037f068eb97515b7513",
       "verification": "Lightweight unsigned tag matches official HTTPS GitHub API and git ls-remote. Not a signed release/source verification claim.",
       "archive_sha256": "33d7537d588ea49458b9509bcf4554bdf5ceacc66da71e5caa1058ea3b689c3b",
-      "toolchain": "go1.27.3",
-      "build_image": "golang:1.27.3-bookworm@sha256:5c3e9b43cfd3bb95c7937462e29d87ada57b481a96fa23ad0eb61778d7a00110",
+      "toolchain": "go1.27.5",
+      "build_image": "golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f",
       "source_changes": [],
       "dependency_changes": [],
       "lock_sha256": {

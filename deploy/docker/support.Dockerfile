@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7@sha256:a57df69d0ea827fb7266491f2813635de6f17269be881f696fbfdf2d83dda33e
 # Verified internal supporting images. Publication and host deployment need separate approval.
 ARG SOURCE_DATE_EPOCH=1792485048
-FROM --platform=$BUILDPLATFORM golang:1.27.3-bookworm@sha256:5c3e9b43cfd3bb95c7937462e29d87ada57b481a96fa23ad0eb61778d7a00110 AS gosu-builder
+FROM --platform=$BUILDPLATFORM golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS gosu-builder
 ENV GOTOOLCHAIN=local CGO_ENABLED=0 GOPROXY=https://proxy.golang.org GOSUMDB=sum.golang.org
 WORKDIR /src
 ADD --checksum=sha256:33d7537d588ea49458b9509bcf4554bdf5ceacc66da71e5caa1058ea3b689c3b https://codeload.github.com/tianon/gosu/tar.gz/6456aaa0f3c854d199d0f037f068eb97515b7513 /source.tar.gz
@@ -17,7 +17,7 @@ RUN test "$TARGETOS" = linux && case "$TARGETARCH" in amd64|arm64) ;; *) exit 1;
     && GOOS="$TARGETOS" GOARCH="$TARGETARCH" go build -mod=readonly -trimpath -buildvcs=false \
       -ldflags='-w -buildid=' -o /out/gosu . \
     && go version -m /out/gosu | tee /out/build-info.txt \
-    && grep -q 'go1.27.3' /out/build-info.txt \
+    && grep -q 'go1.27.5' /out/build-info.txt \
     && cmp go.mod /locks/go.mod && cmp go.sum /locks/go.sum
 
 FROM scratch AS postgres-packages
@@ -56,7 +56,7 @@ RUN --network=none --mount=from=postgres-packages,target=/packages,readonly \
 # Preserve Alpine's upstream UID/GID (70). GID 999 belongs to ping on this base;
 # never repurpose it. Physical reuse of Bookworm databases is not authorized.
 RUN test "$(id -u postgres)" = 70 && test "$(id -g postgres)" = 70 \
-    && gosu --version | grep -q '1.19 (go1.27.3' \
+    && gosu --version | grep -q '1.19 (go1.27.5' \
     && test "$(gosu postgres id -u)" = 70
 LABEL org.opencontainers.image.title="Operix internal PostgreSQL 16.16 candidate" \
       org.opencontainers.image.version="16.16-operix.2" \
