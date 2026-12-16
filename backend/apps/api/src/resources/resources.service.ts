@@ -10,6 +10,7 @@ import { serializable } from '../platform/transaction';
 import type { AuthContext } from '../security/request-context';
 import {
   can,
+  financialWhere,
   jsonObject,
   projectRecord,
   recordWhere,
@@ -204,6 +205,8 @@ export class ResourcesService {
       throw new BadRequestException('Invalid assignee');
     const take = Math.min(Math.max(q.limit || 25, 1), 100),
       skip = (Math.max(q.page || 1, 1) - 1) * take;
+    const customerMatches =
+      module === 'customers' && q.search ? await this.customerMatches(ctx, q.search) : [];
     // Filters only ever narrow the caller's policy scope (first AND term).
     const where: Prisma.BusinessRecordWhereInput = {
       AND: [
@@ -219,6 +222,7 @@ export class ResourcesService {
                 OR: [
                   { name: { contains: q.search, mode: 'insensitive' as const } },
                   { number: { contains: q.search, mode: 'insensitive' as const } },
+                  ...customerMatches,
                 ],
               },
             ]
@@ -240,6 +244,44 @@ export class ResourcesService {
         pages: Math.ceil(total / take),
       },
     };
+  }
+
+  /** Extra ways staff look a customer up: telephone, or the number on a receipt. */
+  private async customerMatches(
+    ctx: AuthContext,
+    search: string,
+  ): Promise<Prisma.BusinessRecordWhereInput[]> {
+    const matches: Prisma.BusinessRecordWhereInput[] = [];
+    const term = search.trim();
+    const digits = term.replace(/\D/g, '');
+    if (digits.length >= 4 && /^[+0-9 ()./-]+$/.test(term)) {
+      // Numbers are stored as typed, so compare digits only. A full number also
+      // matches when only one of the two includes the country code.
+      const rows = await this.db.$queryRaw<{ id: string }[]>`
+        SELECT id FROM (
+          SELECT id, regexp_replace(data->>'phone', '[^0-9]', '', 'g') AS phone
+          FROM "BusinessRecord"
+          WHERE "organizationId" = ${ctx.organizationId}::uuid
+            AND module = 'customers' AND "archivedAt" IS NULL
+        ) customer
+        WHERE position(${digits} in phone) > 0
+          OR (length(phone) >= 8 AND right(${digits}, length(phone)) = phone)
+        LIMIT 1000`;
+      matches.push({ id: { in: rows.map((row) => row.id) } });
+    }
+    const receipt = term.replace(/^RCT-/i, '');
+    if (/^(?=.*\d)[A-Z0-9-]{4,}$/i.test(receipt) && can(ctx, 'payments.view'))
+      matches.push({
+        payments: {
+          some: {
+            AND: [
+              financialWhere(ctx),
+              { status: 'VERIFIED', number: { contains: receipt, mode: 'insensitive' } },
+            ],
+          },
+        },
+      });
+    return matches;
   }
 
   async get(ctx: AuthContext, module: string, id: string) {
