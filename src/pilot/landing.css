@@ -242,9 +242,6 @@
 .px-lp-hero h1 span {
   display: block;
 }
-.px-lp-hero h1 .px-lp-accent {
-  color: var(--px-teal-bright);
-}
 .px-lp-rule {
   display: block;
   width: 64px;

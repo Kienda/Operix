@@ -33,7 +33,9 @@ export const guineaMessages = {
     SUBSCRIPTION_ACTIVATED: "Abonnement activé ou renouvelé",
     SUBSCRIPTION_CHANGED: "Évolution de l’abonnement confirmée",
     title: "Operix — Votre plateforme de gestion d’entreprise.",
-    tagline: "Gérez mieux. Grandissez plus.",
+    headline1: "Pilotez votre entreprise.",
+    headline2: "Gérez mieux.",
+    headline3: "Grandissez plus.",
     intro:
       "Centralisez vos activités commerciales, financières, administratives et opérationnelles. Global High Tech GN vous accompagne en Guinée, de la démonstration à la formation.",
     quote: "Demander une offre",
@@ -190,7 +192,9 @@ export const guineaMessages = {
     SUBSCRIPTION_ACTIVATED: "Subscription activated or renewed",
     SUBSCRIPTION_CHANGED: "Subscription change confirmed",
     title: "Operix — The operating system for your business.",
-    tagline: "Manage everything. Grow everywhere.",
+    headline1: "Run your business.",
+    headline2: "Manage everything.",
+    headline3: "Grow everywhere.",
     intro:
       "Bring your commercial, financial, administrative and operational activities together. Global High Tech GN supports your business in Guinea, from demonstration to training.",
     quote: "Request a quote",
