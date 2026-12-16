@@ -1318,6 +1318,8 @@ describe('every sold plan delivers what its card promises', () => {
     timezone: 'Africa/Conakry',
   });
 
+  let foreignReceipt: string | undefined;
+
   /** Accepts an invitation and signs in, as a real customer employee would. */
   async function join(email: string, token: string, orgId: string, roleKey: string) {
     const accepted = await call(null, 'POST', '/auth/invitations/accept', {
@@ -1408,6 +1410,7 @@ describe('every sold plan delivers what its card promises', () => {
       type: 'company',
       name: `Client ${preset}`,
       branchId: sites[0],
+      data: { phone: '622 12 34 56' },
     });
     await ok(owner, 'POST', '/quotations', {
       customerId: customerRecord.id,
@@ -1441,6 +1444,35 @@ describe('every sold plan delivers what its card promises', () => {
     await ok(owner, 'GET', `/finance/payments/${funds.id}/receipt`);
     expect((await ok(owner, 'GET', `/finance/invoices/${sale.id}`)).status).toBe('PAID');
     await ok(owner, 'GET', `/commercial/customers/${customerRecord.id}/statement?currency=GNF`);
+
+    // Staff find a customer by name, telephone or receipt number.
+    const find = async (actor: Actor, search: string) =>
+      (await ok(actor, 'GET', `/records/customers?search=${encodeURIComponent(search)}`)).data.map(
+        (row: { id: string }) => row.id,
+      );
+    const receipt = await ok(owner, 'GET', `/finance/payments/${funds.id}/receipt`);
+    const unpaid = await ok(owner, 'POST', '/records', {
+      module: 'customers',
+      type: 'company',
+      name: 'Somebody else',
+      branchId: sites[0],
+      data: { phone: '+224 664 00 00 00' },
+    });
+    for (const term of [
+      `client ${preset}`,
+      '622 12 34 56',
+      '622123456',
+      '+224622123456',
+      '00224 622-12-34-56',
+      receipt.number,
+      receipt.number.slice(-8).toLowerCase(),
+    ])
+      expect(await find(owner, term), term).toEqual([customerRecord.id]);
+    expect(await find(owner, '664000000')).toEqual([unpaid.id]);
+    expect(await find(owner, 'RCT-PAY-0000')).toEqual([]);
+    // Another company's receipt is never found.
+    if (foreignReceipt) expect(await find(owner, foreignReceipt)).toEqual([]);
+    foreignReceipt = receipt.number;
     await ok(owner, 'GET', '/commercial/stationery?kind=invoice&language=fr&format=A4');
 
     // Products, stock and movements.
