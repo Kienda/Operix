@@ -18,9 +18,8 @@ import {
   useToast,
 } from '../ui.jsx';
 import { can } from '../PilotApp.jsx';
-import { BranchField, PersonSelect, RecordTable, branchName, defaultBranch, useDirectory } from './common.jsx';
+import { BranchField, COUNTRIES, PersonSelect, RecordTable, branchName, defaultBranch, useDirectory } from './common.jsx';
 
-const COUNTRIES = ['GN', 'US', 'SN', 'ML', 'CI', 'SL', 'LR', 'FR', 'CA', 'GB'];
 const clean = (data) => Object.fromEntries(Object.entries(data).filter(([, v]) => v !== '' && v !== undefined));
 
 export function CustomerList({ session, query }) {

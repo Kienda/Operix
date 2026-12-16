@@ -1302,3 +1302,244 @@ describe('Guinea commercial policy and acquisition', () => {
     expect(overview.body.outstanding).toBe('100');
   });
 });
+
+describe('every sold plan delivers what its card promises', () => {
+  const cards = [
+    { preset: 'starter', branches: 1, stock: false, projects: false },
+    { preset: 'professional', branches: 1, stock: true, projects: false },
+    { preset: 'business', branches: 3, stock: true, projects: true },
+    { preset: 'enterprise', branches: null, stock: true, projects: true },
+  ];
+  const branch = (code: string) => ({
+    name: `Site ${code}`,
+    code,
+    country: 'GN',
+    currency: 'GNF',
+    timezone: 'Africa/Conakry',
+  });
+
+  /** Accepts an invitation and signs in, as a real customer employee would. */
+  async function join(email: string, token: string, orgId: string, roleKey: string) {
+    const accepted = await call(null, 'POST', '/auth/invitations/accept', {
+      token,
+      firstName: 'Synthetic',
+      lastName: roleKey,
+      password,
+    });
+    expect(accepted.status, JSON.stringify(accepted.body)).toBe(201);
+    const login = await call(null, 'POST', '/auth/login', { email, password });
+    expect(login.status, JSON.stringify(login.body)).toBe(201);
+    return {
+      alias: roleKey,
+      roleKey,
+      email,
+      userId: login.body.user.id,
+      orgId,
+      branchIds: [],
+      accessToken: login.body.accessToken,
+      refreshToken: login.body.refreshToken,
+      permissions: login.body.permissions,
+    } as Actor;
+  }
+
+  /** Onboards a company on a preset, pays its invoice and returns its owner. */
+  async function subscribe(preset: string) {
+    const presets = await call(admin, 'GET', '/platform/plan-presets');
+    const plan = await call(admin, 'POST', '/platform/plans', {
+      key: `${preset}-${randomUUID()}`,
+      name: `SYNTHETIC ${preset}`,
+      currency: 'GNF',
+      sixMonthPrice: 600,
+      entitlements: presets.body[preset],
+    });
+    expect(plan.status, JSON.stringify(plan.body)).toBe(201);
+    planId = plan.body.id;
+    const { result, body } = await company(`Plan ${preset}`);
+    const orgId = result.body.company.id;
+    const owner = await join(
+      body.administratorEmail,
+      await emailToken(body.administratorEmail),
+      orgId,
+      'company_owner',
+    );
+    const invoice = await db().subscriptionInvoice.findUniqueOrThrow({
+      where: { id: result.body.invoice.id },
+    });
+    const payment = await call(owner, 'POST', `/billing/invoices/${invoice.id}/payments`, {
+      requestId: randomUUID(),
+      method: 'BANK',
+      reference: `PLAN-${randomUUID()}`,
+      amount: invoice.amount.toString(),
+    });
+    expect(payment.status, JSON.stringify(payment.body)).toBe(201);
+    expect((await upload(owner, payment.body.id)).status).toBe(201);
+    const verified = await call(finance, 'POST', `${prefix}/payments/${payment.body.id}/decision`, {
+      action: 'VERIFY',
+      reason: 'Synthetic plan payment confirmed',
+    });
+    expect(verified.status, JSON.stringify(verified.body)).toBe(201);
+    return owner;
+  }
+
+  it.each(cards)('$preset', async ({ preset, branches, stock, projects }) => {
+    const owner = await subscribe(preset);
+    const ok = async (actor: Actor, method: string, path: string, body?: unknown) => {
+      const result = await call(actor, method, path, body);
+      expect(result.status, `${method} ${path} ${JSON.stringify(result.body)}`).toBeLessThan(300);
+      return result.body;
+    };
+
+    // Establishments, up to the number on the card.
+    const sites: string[] = [];
+    for (let i = 1; i <= (branches ?? 5); i++)
+      sites.push((await ok(owner, 'POST', '/organization/branches', branch(`SITE-${i}`))).id);
+    const extra = await call(owner, 'POST', '/organization/branches', branch('EXTRA'));
+    expect(extra.status).toBe(branches === null ? 201 : 403);
+    const organization = await ok(owner, 'GET', '/organization');
+    expect(organization.limits.branches).toBe(branches);
+    if (branches === null)
+      expect((await call(owner, 'POST', '/organization/branches', branch('EXTRA'))).status).toBe(
+        409,
+      );
+
+    // Customers, quotation, invoice, manual payment and receipt.
+    const customerRecord = await ok(owner, 'POST', '/records', {
+      module: 'customers',
+      type: 'company',
+      name: `Client ${preset}`,
+      branchId: sites[0],
+    });
+    await ok(owner, 'POST', '/quotations', {
+      customerId: customerRecord.id,
+      branchId: sites[0],
+      title: 'Synthetic quotation',
+      currency: 'GNF',
+      taxRate: '18',
+      items: [{ description: 'Service', quantity: '1', unitPrice: '1000' }],
+    });
+    const sale = await ok(owner, 'POST', '/commercial/invoices', {
+      requestId: randomUUID(),
+      customerId: customerRecord.id,
+      branchId: sites[0],
+      currency: 'GNF',
+      taxRate: '0',
+      kind: 'invoice',
+      items: [{ description: 'Service', unit: 'piece', quantity: '1', unitPrice: '1000' }],
+    });
+    await ok(owner, 'GET', `/commercial/invoices/${sale.id}/document`);
+    const funds = await ok(owner, 'POST', '/finance/payments', {
+      customerId: customerRecord.id,
+      branchId: sites[0],
+      number: `PAY-${randomUUID()}`,
+      amount: '1000',
+      currency: 'GNF',
+      method: 'cash',
+      receivedAt: new Date().toISOString(),
+      allocations: [{ invoiceId: sale.id, amount: '1000' }],
+    });
+    await ok(owner, 'POST', `/finance/payments/${funds.id}/verify`);
+    await ok(owner, 'GET', `/finance/payments/${funds.id}/receipt`);
+    expect((await ok(owner, 'GET', `/finance/invoices/${sale.id}`)).status).toBe('PAID');
+    await ok(owner, 'GET', `/commercial/customers/${customerRecord.id}/statement?currency=GNF`);
+    await ok(owner, 'GET', '/commercial/stationery?kind=invoice&language=fr&format=A4');
+
+    // Products, stock and movements.
+    const product = {
+      code: 'P1',
+      name: 'Product',
+      category: 'general',
+      unit: 'piece',
+      currency: 'GNF',
+      branchId: sites[0],
+    };
+    const item = await call(owner, 'POST', '/inventory/items', product);
+    expect(item.status).toBe(stock ? 201 : 403);
+    if (stock) {
+      await ok(owner, 'POST', `/inventory/items/${item.body.id}/movements`, {
+        type: 'INITIAL',
+        quantity: '5',
+        idempotencyKey: randomUUID(),
+      });
+      expect(await ok(owner, 'GET', `/inventory/items/${item.body.id}/movements`)).toHaveLength(1);
+    }
+
+    // Projects and tasks.
+    const project = await call(owner, 'POST', '/records', {
+      module: 'projects',
+      type: 'project',
+      name: 'Project',
+      data: { customerId: customerRecord.id },
+      branchId: sites[0],
+    });
+    expect(project.status, JSON.stringify(project.body)).toBe(projects ? 201 : 403);
+    if (projects)
+      await ok(owner, 'POST', '/records', {
+        module: 'tasks',
+        type: 'task',
+        name: 'Task',
+        data: { projectId: project.body.id },
+        branchId: sites[0],
+      });
+
+    // Ready-made roles, limited to what the plan can use.
+    const roles = (await ok(owner, 'GET', '/organization/assignable-roles')) as {
+      id: string;
+      key: string;
+    }[];
+    expect(roles.map((role) => role.key).sort()).toEqual(
+      [
+        'accountant',
+        'auditor',
+        'company_admin',
+        'company_owner',
+        'sales_manager',
+        'sales_representative',
+        ...(stock ? ['inventory_manager'] : []),
+        ...(projects ? ['project_manager'] : []),
+        ...(branches === 1 ? [] : ['branch_manager']),
+      ].sort(),
+    );
+    const invite = async (key: string) => {
+      const email = `${key}.${randomUUID()}@synthetic.test`;
+      const result = await call(owner, 'POST', '/organization/invitations', {
+        email,
+        roleId: roles.find((role) => role.key === key)!.id,
+        branchIds: [sites[0]],
+      });
+      return { email, result };
+    };
+    const staffKey = stock ? 'inventory_manager' : 'accountant';
+    const { email, result } = await invite(staffKey);
+    expect(result.status, JSON.stringify(result.body)).toBe(201);
+    const staff = await join(email, await emailToken(email), owner.orgId, staffKey);
+    expect((await call(staff, 'GET', '/inventory/items')).status).toBe(stock ? 200 : 403);
+    expect((await call(staff, 'GET', '/finance/invoices')).status).toBe(stock ? 403 : 200);
+    expect((await call(staff, 'POST', '/organization/branches', branch('NOPE'))).status).toBe(403);
+    expect((await call(staff, 'GET', '/organization/users')).status).toBe(403);
+    // Starter includes two users: the owner and one colleague.
+    expect((await invite('sales_manager')).result.status).toBe(preset === 'starter' ? 403 : 201);
+  });
+});
+
+it('gives companies onboarded earlier the missing staff roles without changing existing ones', async () => {
+  const organizationId = companyId;
+  await db().role.deleteMany({
+    where: { organizationId, systemKey: { not: 'company_owner' } },
+  });
+  const ownerRole = await db().role.findFirstOrThrow({ where: { organizationId } });
+  const custom = await db().role.create({
+    data: { organizationId, name: 'Accountant', permissions: ['customers.view'] },
+  });
+  const unmanaged = await createTenant('unmanaged-pilot', []);
+  const { CompanyRoles } = await import('../../src/platform/company-roles');
+  const roles = new CompanyRoles(db() as never);
+  await roles.backfill();
+  await roles.backfill();
+  const after = await db().role.findMany({ where: { organizationId } });
+  expect(after.filter((role) => role.systemKey === 'company_admin')).toHaveLength(1);
+  expect(after.filter((role) => role.systemKey === 'inventory_manager')).toHaveLength(1);
+  // A company's own role of the same name is kept as it is.
+  expect(after.find((role) => role.id === custom.id)).toMatchObject(custom);
+  expect(after.find((role) => role.id === ownerRole.id)).toMatchObject(ownerRole);
+  expect(await db().role.count({ where: { organizationId: unmanaged.id } })).toBe(0);
+});

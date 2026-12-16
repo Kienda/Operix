@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { auth, session as store } from "./api.js";
 import { navigate, useRoute, migrateLegacyLinks } from "./router.js";
-import { onLanguage, t } from "./i18n.js";
+import { onLanguage, roleName, t } from "./i18n.js";
 import { ToastProvider } from "./ui.jsx";
 import {
   AcceptInvite,
@@ -411,7 +411,7 @@ function Shell({ session, route }) {
             <b>
               {session.user.firstName} {session.user.lastName}
             </b>
-            <span>{session.role?.name ?? t("common.noRole")}</span>
+            <span>{roleName(session.role) ?? t("common.noRole")}</span>
           </div>
           <button
             type="button"
@@ -449,7 +449,7 @@ function Shell({ session, route }) {
           <details className="px-role-menu">
             <summary>
               {session.user.firstName} {session.user.lastName} /{" "}
-              {session.role?.name}
+              {roleName(session.role)}
             </summary>
             <div className="px-role-panel">
               <b>
@@ -466,7 +466,7 @@ function Shell({ session, route }) {
                   {(session.roles ?? [session.role].filter(Boolean)).map(
                     (r) => (
                       <option key={r.id} value={r.id}>
-                        {r.name}
+                        {roleName(r)}
                       </option>
                     ),
                   )}

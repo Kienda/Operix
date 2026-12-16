@@ -499,6 +499,67 @@ for (const language of ["en", "fr"])
       fullPage: true,
       animations: "disabled",
     });
+    // The paying company sets itself up: its establishment, then a colleague.
+    const T =
+      language === "fr"
+        ? {
+            team: "Équipe et accès",
+            add: "Ajouter un établissement",
+            name: "Nom de l’établissement",
+            usage: "1 sur 1 inclus dans votre offre",
+            full: "La limite d’établissements de votre offre est atteinte",
+            invite: "Inviter un membre",
+            role: "Rôle",
+            accountant: "Comptable",
+            stock: "Gestionnaire de stock",
+          }
+        : {
+            team: "Team & access",
+            add: "Add an establishment",
+            name: "Establishment name",
+            usage: "1 of 1 included in your plan",
+            full: "Your plan’s establishment limit is reached",
+            invite: "Invite staff",
+            role: "Role",
+            accountant: "Accountant",
+            stock: "Stock manager",
+          };
+    await customerPage
+      .getByRole("link", { name: T.team, exact: true })
+      .click();
+    const addSite = customerPage.getByRole("button", {
+      name: T.add,
+      exact: true,
+    });
+    await addSite.click();
+    const siteDialog = customerPage.getByRole("dialog");
+    await siteDialog.getByLabel(T.name).fill("Dépôt Kaloum");
+    await siteDialog.getByRole("button", { name: T.add, exact: true }).click();
+    await expect(siteDialog).toBeHidden();
+    await expect(customerPage.locator("main")).toContainText("DEPOT-KALOUM");
+    await expect(customerPage.locator("main")).toContainText(T.usage);
+    await expect(customerPage.locator("main")).toContainText(T.full);
+    await expect(addSite).toBeDisabled();
+    await customerPage.screenshot({
+      path: `e2e/evidence/launch/${language}-establishments.png`,
+      fullPage: true,
+      animations: "disabled",
+    });
+    await customerPage
+      .locator("main")
+      .getByRole("button", { name: T.invite })
+      .first()
+      .click();
+    const inviteDialog = customerPage.getByRole("dialog");
+    const roleSelect = inviteDialog.getByLabel(T.role);
+    await roleSelect.selectOption({ label: T.accountant });
+    await expect(inviteDialog).toContainText("Dépôt Kaloum");
+    // Essential has no stock, so no stock role is offered.
+    await expect(
+      roleSelect.locator("option", { hasText: T.stock }),
+    ).toHaveCount(0);
+    await customerPage.keyboard.press("Escape");
+    expect(errors).toEqual([]);
     await customerContext.close();
     await financeContext.close();
     await collectorContext.close();
