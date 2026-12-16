@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { api, records } from "../api.js";
 import { ct } from "../commercial-i18n.js";
+import { launchCatalogs } from "../launch-messages.js";
 import { PageHeader, StateView, useResource } from "../ui.jsx";
 import "./commercial.css";
 import { DocumentActions } from "./document-tools.jsx";
@@ -794,6 +795,15 @@ function Settings({ config, onSaved }) {
   );
 }
 
+const methodLabels = {
+  ORANGE_MONEY: "orangeMoney",
+  BANK: "bank",
+  CASH: "cash",
+};
+// Receipts store a method code; older and company receipts may hold free text.
+const methodLabel = (method, language) =>
+  launchCatalogs[language]?.[methodLabels[method]] ?? method;
+
 export function DocumentPreview({ document: d }) {
   const tr = (k) => ct(k, d.language),
     receipt = d.kind.includes("receipt") || d.kind.startsWith("cash_");
@@ -877,7 +887,9 @@ export function DocumentPreview({ document: d }) {
             {tr("amount")}: {money(d.total) || "………………………………………………………………"}
           </p>
           <p>
-            {tr("reason")}: {d.blank ? "………………………………………………………………" : d.method}
+            {d.blank
+              ? `${tr("reason")}: ………………………………………………………………`
+              : `${tr("method")}: ${methodLabel(d.method, d.language)}`}
           </p>
           <p>
             {tr("reference")}: {d.reference ?? "………………………………………………………………"}

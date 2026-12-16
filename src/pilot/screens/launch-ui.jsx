@@ -96,8 +96,13 @@ export function useAction() {
       setBusy(false);
     }
   }
+  function clear() {
+    setError(null);
+    setNotice("");
+  }
   return {
     run,
+    clear,
     busy,
     error,
     notice,

@@ -1,5 +1,7 @@
 // Operix pilot API client. Same-origin `/api/v1` in production (served behind
 // the web container's reverse proxy); the dev API URL is only a local default.
+import { serverMessage } from "./server-messages.js";
+
 const API_URL =
   import.meta.env.VITE_API_URL ||
   (import.meta.env.DEV ? "http://localhost:4000/api/v1" : "/api/v1");
@@ -7,7 +9,7 @@ const KEY = "operix.pilot.session";
 
 export class ApiError extends Error {
   constructor(message, status, code, details) {
-    super(message);
+    super(serverMessage(message));
     this.status = status;
     this.code = code;
     this.details = details;
@@ -23,9 +25,23 @@ function read() {
 }
 let current = read();
 const listeners = new Set();
+// A profile refresh (window focus, another tab) returns a new but identical
+// permission list. Keep the previous array so screens that depend on it do not
+// reload and discard what the user is typing.
+function keepPermissions(next) {
+  const previous = current?.permissions;
+  return previous &&
+    next?.permissions &&
+    next.organization?.id === current.organization?.id &&
+    next.user?.id === current.user?.id &&
+    JSON.stringify(next.permissions) === JSON.stringify(previous)
+    ? { ...next, permissions: previous }
+    : next;
+}
 export const session = {
   get: () => current,
   set(value) {
+    value = keepPermissions(value);
     current = value;
     try {
       if (value) localStorage.setItem(KEY, JSON.stringify(value));
@@ -43,7 +59,7 @@ export const session = {
 // Keep tabs consistent: signing out in one tab signs out everywhere.
 window.addEventListener("storage", (event) => {
   if (event.key === KEY) {
-    current = read();
+    current = keepPermissions(read());
     listeners.forEach((fn) => fn(current));
   }
 });
