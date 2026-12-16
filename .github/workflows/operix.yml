@@ -92,6 +92,7 @@ jobs:
           npm run test:browser
           npm run test:browser:commercial
           npm run test:browser:launch
+          npm run test:browser:studio
           npm run test:browser:system
       - name: Deployment contracts and shell syntax
         if: ${{ !cancelled() }}

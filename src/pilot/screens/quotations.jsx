@@ -1,3 +1,4 @@
+import { dt } from '../studio-i18n.js';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Ban, Check, Pencil, Plus, Printer, Send, Trash2, X } from 'lucide-react';
 import { api, quotations, records } from '../api.js';
@@ -296,6 +297,11 @@ export function QuotationDetail({ id, session }) {
                   {q.status === 'DRAFT' && can(session, 'quotations.create') && (
                     <a className="px-btn px-btn-secondary" href={`/quotations/${q.id}/edit`}>
                       <Pencil aria-hidden="true" /> {t('common.edit')}
+                    </a>
+                  )}
+                  {['PENDING', 'APPROVED'].includes(q.status) && can(session, 'documents.issue') && (
+                    <a className="px-btn px-btn-secondary" href={`/documents/issue?kind=quotation&source=${q.id}`}>
+                      {dt('officialDocument')}
                     </a>
                   )}
                   {q.status === 'APPROVED' && can(session, 'projects.create') && (

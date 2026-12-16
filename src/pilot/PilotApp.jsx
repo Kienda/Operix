@@ -1,6 +1,7 @@
 import React, { Suspense, useEffect, useMemo, useState } from "react";
 import {
   BriefcaseBusiness,
+  FilePenLine,
   FileText,
   LayoutDashboard,
   ListTodo,
@@ -45,6 +46,7 @@ const SystemInformation = React.lazy(() => import("./screens/system.jsx"));
 const Platform = React.lazy(() => import("./screens/platform.jsx"));
 const Subscription = React.lazy(() => import("./screens/subscription.jsx"));
 const Inventory = React.lazy(() => import("./screens/inventory.jsx"));
+const Studio = React.lazy(() => import("./screens/studio.jsx"));
 const SharedDocument = React.lazy(() => import("./screens/document-tools.jsx"));
 
 migrateLegacyLinks();
@@ -71,6 +73,12 @@ const NAV = [
     label: "nav.commercial",
     icon: FileText,
     permission: "invoices.view",
+  },
+  {
+    path: "/documents",
+    label: "nav.documents",
+    icon: FilePenLine,
+    permission: "documents.view",
   },
   {
     path: "/projects",
@@ -296,6 +304,8 @@ function Shell({ session, route }) {
     can(session, "invoices.view", "documents.view")
   )
     screen = <Commercial session={session} />;
+  else if (first === "documents" && can(session, "documents.view"))
+    screen = <Studio session={session} route={route} />;
   else if (first === "billing" && can(session, "billing.view"))
     screen = <Subscription session={session} />;
   else if (first === "inventory" && can(session, "inventory.view"))

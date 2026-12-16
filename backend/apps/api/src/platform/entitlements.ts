@@ -1,6 +1,7 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import type { Prisma } from '@operix/database';
 import { moduleOfPermission } from '@operix/permissions';
+import { parseStudioPolicy, type StudioPolicy } from '../documents/policy';
 
 export const BUSINESS_FEATURES = [
   'documents',
@@ -29,6 +30,8 @@ export type Entitlements = {
   features: Feature[];
   maxUsers: number | null;
   maxBranches: number | null;
+  /** Optional Document Studio limits; plans without them use the defaults of their tier. */
+  documentStudio?: StudioPolicy;
 };
 /** Suggested feature bundles; administrators configure pricing separately. */
 export const PLAN_PRESETS: Record<string, Entitlements> = {
@@ -118,7 +121,12 @@ export function parseEntitlements(raw: unknown): Entitlements | null {
     ![p.maxUsers, p.maxBranches].every((n) => n === null || (Number.isSafeInteger(n) && n! > 0))
   )
     throw new BadRequestException('Invalid subscription entitlements');
-  return { features: [...p.features], maxUsers: p.maxUsers, maxBranches: p.maxBranches };
+  return {
+    features: [...p.features],
+    maxUsers: p.maxUsers,
+    maxBranches: p.maxBranches,
+    ...(p.documentStudio == null ? {} : { documentStudio: parseStudioPolicy(p.documentStudio) }),
+  };
 }
 /** Assigned terms remain stable when a default plan is edited. */
 export function assignedEntitlements(

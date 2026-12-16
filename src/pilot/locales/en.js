@@ -43,6 +43,7 @@ export const en = {
   "nav.customers": "Customers",
   "nav.quotations": "Quotations",
   "nav.commercial": "Documents & sales",
+  "nav.documents": "Document Studio",
   "nav.billing": "My subscription",
   "nav.platform": "GHT administration",
   "nav.inventory": "Products & inventory",

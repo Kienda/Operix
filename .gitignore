@@ -75,3 +75,4 @@ test-results/
 /deploy/build-metadata.json
 /deploy/release-events.json
 e2e/.system-journal.json
+e2e/evidence/studio/

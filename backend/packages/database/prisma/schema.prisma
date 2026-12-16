@@ -94,6 +94,12 @@ model Organization {
   platformBillingSettings PlatformBillingSettings?
   collectionAgents CollectionAgent[]
   documentShares DocumentShare[]
+  brandProfiles BrandProfile[]
+  documentAssets DocumentAsset[]
+  documentTemplates DocumentTemplate[]
+  documentTemplateDefaults DocumentTemplateDefault[]
+  documentNumberSchemes DocumentNumberScheme[]
+  issuedDocuments IssuedDocument[]
 }
 
 /// Atomic per-tenant document numbering (customers, projects, tasks, quotations).
@@ -185,6 +191,10 @@ model Branch {
   inventoryItems InventoryItem[]
   invoices Invoice[]
   payments Payment[]
+  brandProfiles BrandProfile[]
+  documentAssets DocumentAsset[]
+  documentNumberSchemes DocumentNumberScheme[]
+  issuedDocuments IssuedDocument[]
   @@unique([organizationId, code])
   @@unique([organizationId, id])
   @@index([organizationId, isActive])
@@ -263,6 +273,7 @@ model OrganizationUser {
   role Role? @relation(fields: [organizationId, roleId], references: [organizationId, id], onDelete: Restrict)
   customer BusinessRecord? @relation("CustomerMembership", fields: [organizationId, customerId], references: [organizationId, id], onDelete: Restrict)
   employee BusinessRecord? @relation("EmployeeMembership", fields: [organizationId, employeeId], references: [organizationId, id], onDelete: Restrict)
+  documentAssetGrants DocumentAssetGrant[]
   @@unique([organizationId, userId])
   @@unique([organizationId, id])
   @@index([userId])
@@ -632,4 +643,202 @@ model DocumentShare {
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   recipient OrganizationUser? @relation(fields: [organizationId, recipientUserId], references: [organizationId, userId], onDelete: Restrict)
   @@index([organizationId, createdBy, createdAt])
+}
+
+/// Document Studio. Company identity used on documents; branchId set = establishment identity.
+model BrandProfile {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String? @db.Uuid
+  version Int @default(1)
+  data Json
+  updatedBy String @db.Uuid
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch Branch? @relation(fields: [organizationId, branchId], references: [organizationId, id], onDelete: Cascade)
+  @@unique([organizationId, branchId])
+}
+
+/// Logo, stamp or signature image. Content lives only in encrypted, immutable versions.
+model DocumentAsset {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String? @db.Uuid
+  type String
+  name String
+  holderUserId String? @db.Uuid
+  holderName String @default("")
+  holderTitle String @default("")
+  kinds String[] @default([])
+  requiresApproval Boolean @default(true)
+  status String @default("ACTIVE")
+  currentVersion Int @default(0)
+  createdBy String @db.Uuid
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch Branch? @relation(fields: [organizationId, branchId], references: [organizationId, id], onDelete: Restrict)
+  versions DocumentAssetVersion[]
+  grants DocumentAssetGrant[]
+  uses DocumentAssetUse[]
+  @@unique([organizationId, id])
+  @@index([organizationId, type, status])
+}
+
+model DocumentAssetVersion {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  assetId String @db.Uuid
+  version Int
+  mimeType String
+  width Int
+  height Int
+  sha256 String
+  ciphertext Bytes
+  iv Bytes
+  tag Bytes
+  createdBy String @db.Uuid
+  createdAt DateTime @default(now())
+  asset DocumentAsset @relation(fields: [organizationId, assetId], references: [organizationId, id], onDelete: Restrict)
+  @@unique([assetId, version])
+}
+
+/// Named people allowed to apply a stamp or signature. No grant, no use.
+model DocumentAssetGrant {
+  organizationId String @db.Uuid
+  assetId String @db.Uuid
+  userId String @db.Uuid
+  createdBy String @db.Uuid
+  createdAt DateTime @default(now())
+  asset DocumentAsset @relation(fields: [organizationId, assetId], references: [organizationId, id], onDelete: Cascade)
+  member OrganizationUser @relation(fields: [organizationId, userId], references: [organizationId, userId], onDelete: Cascade)
+  @@id([assetId, userId])
+}
+
+/// Approval requests for, and the usage register of, stamps and signatures.
+model DocumentAssetUse {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  assetId String @db.Uuid
+  kind String
+  sourceId String @db.Uuid
+  status String @default("PENDING")
+  requestedBy String @db.Uuid
+  requestedAt DateTime @default(now())
+  decidedBy String? @db.Uuid
+  decidedAt DateTime?
+  reason String?
+  documentId String? @db.Uuid
+  assetVersion Int?
+  usedAt DateTime?
+  asset DocumentAsset @relation(fields: [organizationId, assetId], references: [organizationId, id], onDelete: Restrict)
+  document IssuedDocument? @relation(fields: [organizationId, documentId], references: [organizationId, id], onDelete: Restrict)
+  @@index([organizationId, status, requestedAt])
+  @@index([assetId, kind, sourceId])
+}
+
+/// organizationId null = global template published by GHT.
+model DocumentTemplate {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String? @db.Uuid
+  kind String
+  name String
+  baseKey String
+  industries String[] @default([])
+  draft Json
+  status String @default("DRAFT")
+  revision Int @default(1)
+  currentVersion Int @default(0)
+  createdBy String @db.Uuid
+  updatedBy String @db.Uuid
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  versions DocumentTemplateVersion[]
+  @@index([organizationId, kind, status])
+}
+
+model DocumentTemplateVersion {
+  id String @id @default(uuid()) @db.Uuid
+  templateId String @db.Uuid
+  version Int
+  layout Json
+  createdBy String @db.Uuid
+  createdAt DateTime @default(now())
+  template DocumentTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  @@unique([templateId, version])
+}
+
+model DocumentTemplateDefault {
+  organizationId String @db.Uuid
+  kind String
+  templateKey String
+  updatedAt DateTime @updatedAt
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  @@id([organizationId, kind])
+}
+
+/// GHT availability of a standard ("std:…") or global template. No row = available to everyone.
+model DocumentTemplatePolicy {
+  templateKey String @id
+  active Boolean @default(true)
+  planKeys String[] @default([])
+  organizationIds String[] @default([]) @db.Uuid
+  updatedBy String @db.Uuid
+  updatedAt DateTime @updatedAt
+}
+
+model DocumentNumberScheme {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String? @db.Uuid
+  kind String
+  prefix String
+  updatedBy String @db.Uuid
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch Branch? @relation(fields: [organizationId, branchId], references: [organizationId, id], onDelete: Cascade)
+  @@unique([organizationId, prefix])
+  @@unique([organizationId, kind, branchId])
+}
+
+/// Immutable official document. Only a controlled ISSUED -> VOID transition is possible.
+model IssuedDocument {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String? @db.Uuid
+  customerId String @db.Uuid
+  kind String
+  sourceId String @db.Uuid
+  number String
+  revision Int @default(1)
+  status String @default("ISSUED")
+  requestId String @db.Uuid
+  requestHash String
+  templateKey String
+  templateVersion Int
+  language String
+  customerName String
+  currency String
+  total Decimal @db.Decimal(18,2)
+  snapshot Json
+  /// gzip of the exact drawing, so a reprint never depends on later code or branding.
+  drawing Bytes
+  drawingHash String
+  rendererVersion Int
+  createdBy String @db.Uuid
+  createdAt DateTime @default(now())
+  voidedBy String? @db.Uuid
+  voidedAt DateTime?
+  voidReason String?
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  branch Branch? @relation(fields: [organizationId, branchId], references: [organizationId, id], onDelete: Restrict)
+  uses DocumentAssetUse[]
+  @@unique([organizationId, id])
+  @@unique([organizationId, requestId])
+  @@unique([organizationId, kind, number, revision])
+  @@index([organizationId, kind, createdAt])
+  @@index([organizationId, kind, sourceId])
 }

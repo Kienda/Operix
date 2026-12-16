@@ -309,6 +309,14 @@ export const PERMISSION_DEFINITIONS: readonly PermissionDefinition[] = [
     ['documents.share', 'Share a document with a customer'],
     ['documents.archive', 'Archive a document', true],
     ['documents.manage_retention', 'Configure retention rules', true],
+    ['documents.issue', 'Issue personalized documents from authorized records'],
+    ['documents.void', 'Void an issued document with a recorded reason', true],
+    ['documents.templates.manage', 'Create, edit and publish company document templates'],
+    ['documents.brand.manage', 'Edit the company identity printed on documents', true],
+    ['documents.numbering.manage', 'Configure official document numbering', true],
+    ['documents.assets.manage', 'Manage stamps, signatures and who may use them', true],
+    ['documents.stamps.apply', 'Apply a stamp assigned to the user', true],
+    ['documents.signatures.apply', 'Apply a signature assigned to the user', true],
   ]),
 
   // ----------------------------------------------------------- notifications

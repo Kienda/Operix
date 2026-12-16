@@ -6,11 +6,15 @@ import { en } from "../src/pilot/locales/en.js";
 import { fr } from "../src/pilot/locales/fr.js";
 import { launchCatalogs } from "../src/pilot/launch-messages.js";
 import { guineaMessages } from "../src/pilot/guinea-messages.js";
+import { studioMessages } from "../src/pilot/studio-messages.js";
 import { systemMessages } from "../src/pilot/system-messages.js";
 
 const problems = [];
 for (const [a,b] of [[systemMessages.en,systemMessages.fr],[systemMessages.fr,systemMessages.en]])
   for (const key of Object.keys(a)) if (!(key in b)) problems.push(`system catalog missing ${key}`);
+for (const [a, b] of [["en", "fr"], ["fr", "en"]])
+  for (const key of Object.keys(studioMessages[a]))
+    if (!(key in studioMessages[b])) problems.push(`studio ${b} is missing ${key}`);
 for (const [name, a, b] of [
   ["fr", en, fr],
   ["en", fr, en],
@@ -39,6 +43,9 @@ for (const file of walk("src/pilot").filter((f) => !f.endsWith("i18n.js"))) {
   ))
     if (!(key in en)) problems.push(`${file}: unknown key ${key}`);
 }
+for (const file of walk("src/pilot").filter((f) => !f.endsWith("i18n.js")))
+  for (const [, key] of readFileSync(file, "utf8").matchAll(/\bdt\("([\w.]+)"/g))
+    if (!(key in studioMessages.en)) problems.push(`${file}: unknown studio key ${key}`);
 if (problems.length) {
   console.error(problems.join("\n"));
   process.exit(1);

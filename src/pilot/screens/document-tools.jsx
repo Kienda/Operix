@@ -5,6 +5,11 @@ import { StateView, useResource } from "../ui.jsx";
 import { DocumentPreview } from "./commercial.jsx";
 import { Button, Select, Input, has, post, useAction } from "./launch-ui.jsx";
 
+// Loaded on demand: most screens never draw a personalized document.
+const SharedStudioDocument = React.lazy(() =>
+  import("./studio.jsx").then((m) => ({ default: m.SharedStudioDocument })),
+);
+
 export function exportDocument(document) {
   const safe = { ...document };
   delete safe.shareKind;
@@ -200,7 +205,13 @@ export default function SharedDocument({ token, external = false }) {
     <>
       <h1>{lt("sharedDocument")}</h1>
       <StateView resource={resource}>
-        {(data) => (
+        {(data) => data.pages ? (
+          <SharedStudioDocument
+            data={data}
+            token={token ?? ""}
+            pdfPath={`/commercial/${external ? "shared-link" : "shared"}/pdf`}
+          />
+        ) : (
           <>
             <div className="lx-tabs">
               <Button onClick={() => window.print()}>{lt("print")}</Button>

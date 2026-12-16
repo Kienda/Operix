@@ -27,5 +27,6 @@ import {
     ReminderController,
   ],
   providers: [SubscriptionBillingService, CommercialNotifications, SystemStatus],
+  exports: [SubscriptionBillingService],
 })
 export class LaunchModule {}
