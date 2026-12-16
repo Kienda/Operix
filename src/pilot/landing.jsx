@@ -119,8 +119,9 @@ export default function Landing() {
           <div className="px-lp-wrap px-lp-hero-grid">
             <div className="px-lp-hero-copy">
               <h1 id="px-lp-title">
-                <span>{gt("title")}</span>
-                <span className="px-lp-accent">{gt("tagline")}</span>
+                <span>{gt("headline1")} </span>
+                <span>{gt("headline2")} </span>
+                <span>{gt("headline3")}</span>
               </h1>
               <span className="px-lp-rule" aria-hidden="true" />
               <p className="px-lp-lead">{gt("intro")}</p>
