@@ -93,6 +93,14 @@ initialized by official PostgreSQL 16.15 Alpine 3.24 (the live image's base) sta
 the 16.16 candidate with 5,000 Unicode/decimal rows identical by count, sum and content
 hash, a working index lookup, and `amcheck` `bt_index_check(heapallindexed)` passing.
 
+### Pending refresh (December 16, 2026)
+
+The Postgres image's gosu is rebuilt with Go 1.27.5 (see `docs/cloudflared-security-patch.md`
+for the findings). PostgreSQL 16.16, Redis 7.4.12, their packages and the storage contract are
+unchanged. The retained lock below no longer matches the build inputs, so the workflow publishes
+all seven images until this refresh is adopted on the host and the new digests are locked.
+The host refuses the release until the exact approval in "Adoption path" is given.
+
 ### Adoption record (December 3, 2026)
 
 Adopted on staging with release `1eeca74f673ec80acfeb65fcd8751168cecb85ed-47222580700-1`
