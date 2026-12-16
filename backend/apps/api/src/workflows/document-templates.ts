@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import type { Prisma } from '@operix/database';
 import { jsonObject } from '../security/authorization';
 
 export const DOCUMENT_TEMPLATES = {
@@ -36,6 +37,54 @@ export function validLogo(value: unknown): value is string {
     bytes.readUInt32BE(20) <= 2048
   );
 }
+/** A small embedded JPEG, so every issued document keeps the pictures it was printed with. */
+function validPhoto(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length <= 40000 &&
+    /^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(value)
+  );
+}
+export const DOCUMENT_STYLES = ['carnet', 'cadre', 'sobre', 'bandeau'] as const;
+const DESIGN_TEXT = {
+  tagline: 240,
+  secondName: 120,
+  message: 160,
+  signatureLeft: 60,
+  signatureRight: 60,
+  signer: 80,
+  quantityLabel: 30,
+} as const;
+const COLOR = /^#[0-9a-f]{6}$/i;
+const FORMATS = ['A4', 'A5', 'receipt', 'thermal'];
+const isTextList = (value: unknown, max: number, length: number): value is string[] =>
+  Array.isArray(value) &&
+  value.length <= max &&
+  value.every((v) => typeof v === 'string' && v.trim() !== '' && v.length <= length);
+/** What a company may choose about the look of its documents. Anything else is refused. */
+export function validDesign(value: unknown) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  return Object.entries(value).every(([key, v]) => {
+    if (Object.hasOwn(DESIGN_TEXT, key))
+      return typeof v === 'string' && v.length <= DESIGN_TEXT[key as keyof typeof DESIGN_TEXT];
+    switch (key) {
+      case 'style':
+        return (DOCUMENT_STYLES as readonly unknown[]).includes(v);
+      case 'accent':
+        return typeof v === 'string' && COLOR.test(v);
+      case 'receiptFormat':
+        return FORMATS.includes(v as string);
+      case 'amountInWords':
+        return typeof v === 'boolean';
+      case 'fields':
+        return isTextList(v, 3, 40);
+      case 'photos':
+        return Array.isArray(v) && v.length <= 3 && v.every(validPhoto);
+      default:
+        return false;
+    }
+  });
+}
 export function documentBrand(organization: { name: string; settings: unknown }) {
   const settings = jsonObject(organization.settings);
   const b = jsonObject(jsonObject(settings.business).branding);
@@ -52,13 +101,21 @@ export function documentBrand(organization: { name: string; settings: unknown })
     color: /^#[0-9a-f]{6}$/i.test(text('color')) ? text('color') : '#07354a',
     terms: text('terms', 4000),
     paymentInstructions: text('paymentInstructions', 2000),
+    ...(validDesign(b.design) ? { design: jsonObject(b.design) as Prisma.InputJsonObject } : {}),
   };
 }
+/** The contact lines a printed document shows for a customer. */
+export const contactDetails = (data: unknown) =>
+  Object.fromEntries(
+    Object.entries(jsonObject(data)).filter(
+      ([k, v]) => ['address', 'phone', 'email'].includes(k) && typeof v === 'string',
+    ),
+  );
 export function template(kind: string, language: string, format: string) {
   if (
     !Object.hasOwn(DOCUMENT_TEMPLATES, kind) ||
     !['en', 'fr'].includes(language) ||
-    !['A4', 'A5', 'receipt', 'thermal'].includes(format)
+    !FORMATS.includes(format)
   )
     throw new BadRequestException('Unsupported template, language or print format');
   return {

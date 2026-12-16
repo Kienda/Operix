@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { api } from "../api.js";
 import { lt } from "../launch-i18n.js";
 import { PageHeader, StateView, useResource, Field } from "../ui.jsx";
-import { DocumentPreview } from "./commercial.jsx";
+import { DocumentPreview } from "../document-view.jsx";
 import {
   Button,
   Check,

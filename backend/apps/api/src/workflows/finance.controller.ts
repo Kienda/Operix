@@ -32,7 +32,7 @@ import { financialWhere, requireRecordReference, validateBranch } from '../secur
 import { RequirePermissions } from '../security/permissions.decorator';
 import { DecimalInput, money } from './decimal';
 import { jsonObject } from '../security/authorization';
-import { documentBrand, template } from './document-templates';
+import { contactDetails, documentBrand, template } from './document-templates';
 
 class InvoiceDto {
   @IsUUID() customerId!: string;
@@ -368,16 +368,21 @@ export class FinanceController {
         ...template(
           'payment_receipt',
           String(business.language ?? 'fr'),
-          String(business.format ?? 'receipt'),
+          String(
+            jsonObject(jsonObject(business.branding).design).receiptFormat ??
+              business.format ??
+              'receipt',
+          ),
         ),
         blank: false,
         number: `RCT-${payment.number}`,
         issuedAt: new Date().toISOString(),
         issuedDate: new Intl.DateTimeFormat('en-CA', { timeZone: org.timezone }).format(new Date()),
         brand: documentBrand(org),
-        customer: { name: payer.name },
+        customer: { name: payer.name, ...contactDetails(payer.data) },
         currency: payment.currency,
         total: payment.amount.toFixed(),
+        reason: invoiceBalances.map((i) => i.number).join(', '),
         method: payment.method,
         reference: payment.reference,
         outstanding: invoiceBalances

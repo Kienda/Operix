@@ -68,6 +68,8 @@ function presentation(raw: unknown) {
       'method',
       'reference',
       'dueAt',
+      'fields',
+      'reason',
     ];
   const safe: Record<string, Prisma.InputJsonValue> = {};
   for (const key of keys)
