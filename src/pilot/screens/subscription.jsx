@@ -19,22 +19,51 @@ import { DocumentActions } from "./document-tools.jsx";
 import SubscriptionSummary from "./subscription-summary.jsx";
 import { gt } from "../guinea-i18n.js";
 
+// Same rule as the API: a method is usable once GHT has written instructions.
+const paymentMethods = [
+  { value: "ORANGE_MONEY", key: "orangeMoney" },
+  { value: "BANK", key: "bank" },
+];
+const availableMethods = (instructions) =>
+  paymentMethods.filter(
+    ({ key }) => String(instructions?.[key] ?? "").trim().length >= 10,
+  );
+
 export default function Subscription({ session }) {
   const resource = useResource(() => api("/billing"), []),
-    action = useAction();
+    action = useAction(),
+    submission = useAction(),
+    proof = useAction();
   const [doc, setDoc] = useState(null),
     [payment, setPayment] = useState(null),
-    [file, setFile] = useState(null);
+    [file, setFile] = useState(null),
+    [proofPayment, setProofPayment] = useState(null);
   const [form, setForm] = useState({
     requestId: crypto.randomUUID(),
     invoiceId: "",
-    method: "ORANGE_MONEY",
+    method: "",
     amount: "",
     reference: "",
   });
   const change = (key, value) => setForm((f) => ({ ...f, [key]: value }));
-  async function preview(path) {
-    await action.run(async () => {
+  // Never preselect a method GHT has not set up; pick the only one for the user.
+  function method(data) {
+    const available = availableMethods(data.instructions);
+    if (available.some(({ value }) => value === form.method))
+      return form.method;
+    return available.length === 1 ? available[0].value : "";
+  }
+  function refresh() {
+    for (const a of [action, submission, proof]) a.clear();
+    resource.reload();
+  }
+  // Each payment card shows the result of its own buttons.
+  function runProof(paymentId, task, success) {
+    setProofPayment(paymentId);
+    return proof.run(task, success);
+  }
+  async function preview(path, run = action.run) {
+    await run(async () => {
       const match = path.match(/billing\/(invoices|payments)\/([^/]+)/);
       setDoc({
         ...(await api(path)),
@@ -60,7 +89,7 @@ export default function Subscription({ session }) {
         {(data) => (
           <>
             <div className="lx-tabs">
-              <Button onClick={resource.reload}>{lt("refresh")}</Button>
+              <Button onClick={refresh}>{lt("refresh")}</Button>
               {doc && (
                 <>
                   <Button onClick={() => setDoc(null)}>{lt("close")}</Button>
@@ -154,8 +183,11 @@ export default function Subscription({ session }) {
                       className="px-card lx-card"
                       onSubmit={(e) => {
                         e.preventDefault();
-                        action.run(async () => {
-                          const { invoiceId, ...body } = form;
+                        submission.run(async () => {
+                          const { invoiceId, ...body } = {
+                            ...form,
+                            method: method(data),
+                          };
                           const result = await post(
                             `/billing/invoices/${invoiceId}/payments`,
                             body,
@@ -187,12 +219,11 @@ export default function Subscription({ session }) {
                         />
                         <Select
                           name="method"
-                          value={form.method}
+                          value={method(data)}
                           onChange={(v) => change("method", v)}
-                          options={[
-                            { value: "ORANGE_MONEY", label: lt("orangeMoney") },
-                            { value: "BANK", label: lt("bank") },
-                          ]}
+                          options={availableMethods(data.instructions).map(
+                            ({ value, key }) => ({ value, label: lt(key) }),
+                          )}
                         />
                         <Input
                           name="amount"
@@ -207,9 +238,18 @@ export default function Subscription({ session }) {
                           maxLength={120}
                         />
                       </div>
+                      {submission.messages}
+                      {!availableMethods(data.instructions).length && (
+                        <p role="status" className="lx-notice">
+                          {lt("noPaymentMethods")}
+                        </p>
+                      )}
                       <button
                         className="px-btn px-btn-primary"
-                        disabled={action.busy}
+                        disabled={
+                          submission.busy ||
+                          !availableMethods(data.instructions).length
+                        }
                       >
                         {lt("submitPayment")}
                       </button>
@@ -255,9 +295,9 @@ export default function Subscription({ session }) {
                         {p.evidence.map((ev) => (
                           <Button
                             key={ev.id}
-                            disabled={action.busy}
+                            disabled={proof.busy}
                             onClick={() =>
-                              action.run(() =>
+                              runProof(p.id, () =>
                                 downloadEvidence(
                                   `/billing/evidence/${ev.id}`,
                                   ev.id,
@@ -271,13 +311,17 @@ export default function Subscription({ session }) {
                         {(p.receiptNumber || p.collectionReceiptNumber) && (
                           <Button
                             onClick={() =>
-                              preview(`/billing/payments/${p.id}/receipt`)
+                              preview(
+                                `/billing/payments/${p.id}/receipt`,
+                                (task) => runProof(p.id, task),
+                              )
                             }
                           >
                             {lt("receipt")}
                           </Button>
                         )}
                       </div>
+                      {proofPayment === p.id && proof.messages}
                       {p.status === "PENDING" &&
                         p.method !== "CASH" &&
                         has(session, "billing.submit") && (
@@ -285,7 +329,7 @@ export default function Subscription({ session }) {
                             className="lx-upload"
                             onSubmit={(e) => {
                               e.preventDefault();
-                              action.run(async () => {
+                              runProof(p.id, async () => {
                                 if (!file || file.size > 512000)
                                   throw new Error(lt("evidence"));
                                 await api(
@@ -316,7 +360,7 @@ export default function Subscription({ session }) {
                             </Field>
                             <button
                               className="px-btn px-btn-secondary"
-                              disabled={action.busy}
+                              disabled={proof.busy}
                             >
                               {lt("upload")}
                             </button>

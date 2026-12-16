@@ -98,6 +98,8 @@ const en = {
     "The agent receipt confirms cash received. GHT finance must reconcile the remittance before activation.",
   instructions: "Official GHT payment instructions",
   noInstructions: "This payment method has not been configured by GHT.",
+  noPaymentMethods:
+    "GHT has not set up a payment method yet. Contact GHT before paying.",
   issuer: "Official GHT company name",
   address: "Address",
   phone: "Phone",
@@ -280,6 +282,8 @@ const fr = {
     "Le reçu de l’agent confirme les espèces reçues. GHT doit rapprocher la remise avant l’activation.",
   instructions: "Instructions officielles de paiement GHT",
   noInstructions: "Ce mode de paiement n’est pas configuré par GHT.",
+  noPaymentMethods:
+    "GHT n’a pas encore configuré de mode de paiement. Contactez GHT avant de payer.",
   issuer: "Raison sociale officielle de GHT",
   address: "Adresse",
   phone: "Téléphone",
