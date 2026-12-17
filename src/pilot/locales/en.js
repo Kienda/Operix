@@ -100,7 +100,7 @@ export const en = {
   "landing.module.security.body":
     "Two-step sign-in with an authenticator app, and password resets by single-use email link.",
   "landing.modules.note":
-    "Invoicing, payments, inventory and HR are not enabled in this pilot.",
+    "Every plan includes invoicing, payments and documents. Products and stock are included from Professional. HR is not available yet.",
   "landing.security.eyebrow": "Security",
   "landing.security.title": "Built for controlled access",
   "landing.security.invite.title": "Invitation-only",
@@ -181,13 +181,13 @@ export const en = {
   "dashboard.newQuotation": "New quotation",
   "dashboard.newProject": "New project",
   "dashboard.pilotNote":
-    "Pilot scope: customers, quotations, projects and tasks. Invoicing, payments, inventory and HR are not enabled yet.",
+    "You see the features included in your company’s plan and allowed by your role.",
 
   "customers.title": "Customers",
   "customers.subtitle": "Companies and people GHT works with, by branch.",
   "customers.new": "New customer",
   "customers.edit": "Edit customer",
-  "customers.searchHint": "Name or customer number",
+  "customers.searchHint": "Name, phone or receipt no.",
   "customers.empty":
     "No customers yet. Add the first one to start a quotation or project.",
   "customers.contact": "Contact",

@@ -125,7 +125,7 @@ test('owner activates from the emailed link and must enroll MFA before using Ope
   await expect(page.getByText('Two-step sign-in is on.')).toBeVisible();
   await nav(page).getByRole('link', { name: 'Dashboard', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Welcome, Mariama' })).toBeVisible();
-  await expect(page.getByText(/Invoicing, payments, inventory and HR are not enabled/)).toBeVisible();
+  await expect(page.getByText(/features included in your company’s plan/)).toBeVisible();
   await page.screenshot({ path: 'e2e/evidence/01-owner-dashboard.png', fullPage: true });
 });
 

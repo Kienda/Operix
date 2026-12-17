@@ -140,7 +140,7 @@ def exercise(s):
     target = s.start(POSTGRES, target_volume, "postgres")
     if "16.16" not in s.text(["exec", target, "postgres", "--version"]):
         raise RuntimeError("Unexpected PostgreSQL version")
-    if "go1.27.3" not in s.text(["exec", target, "gosu", "--version"]):
+    if "go1.27.5" not in s.text(["exec", target, "gosu", "--version"]):
         raise RuntimeError("Unpatched gosu toolchain")
     s.run(["exec", "-i", target, "pg_restore", "--list"], data=dump)
     s.run(["exec", "-i", target, "pg_restore", "-U", "postgres", "-d", "operix_fixture",

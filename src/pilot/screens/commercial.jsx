@@ -26,6 +26,14 @@ const Button = ({ children, ...props }) => (
     {children}
   </button>
 );
+/** Short enough to read out and search for; it is also printed on the receipt. */
+const paymentNumber = () => {
+  const letters = "23456789ABCDEFGHJKMNPQRSTVWXYZ";
+  const random = [...crypto.getRandomValues(new Uint32Array(6))]
+    .map((n) => letters[n % letters.length])
+    .join("");
+  return `PAY-${new Date().toISOString().slice(2, 10).replaceAll("-", "")}-${random}`;
+};
 const post = (path, body) => api(path, { method: "POST", body });
 
 export default function Commercial({ session }) {
@@ -505,7 +513,7 @@ function PaymentForm({ invoice, session, onClose, onDocument, onUpdated }) {
     amount: "",
     method: "Cash",
     reference: "",
-    number: `PAY-${crypto.randomUUID()}`,
+    number: paymentNumber(),
     receivedAt: new Date().toISOString(),
   });
   const [payment, setPayment] = useState(null),

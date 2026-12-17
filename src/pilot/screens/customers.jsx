@@ -84,7 +84,7 @@ export function CustomerList({ session, query }) {
                 rows={data.data}
                 columns={[
                   { key: 'name', label: t('common.name'), render: (r) => <><b>{r.name}</b><small className="px-cell-sub">{r.number}</small></> },
-                  { key: 'contact', label: t('customers.contact'), render: (r) => r.data.contactName || r.data.email || '—' },
+                  { key: 'contact', label: t('customers.contact'), render: (r) => <>{r.data.contactName || r.data.email || (r.data.phone ? '' : '—')}{r.data.phone && <small className="px-cell-sub">{r.data.phone}</small>}</> },
                   { key: 'city', label: t('customers.location'), render: (r) => [r.data.city, r.data.country].filter(Boolean).join(', ') || '—' },
                   { key: 'branch', label: t('common.branch'), render: (r) => branchName(session, r.branchId) },
                   { key: 'status', label: t('common.status'), render: (r) => <StatusBadge module="customers" status={r.status} /> },

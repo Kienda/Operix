@@ -100,7 +100,7 @@ export const fr = {
   "landing.module.security.body":
     "Connexion en deux étapes avec une application d’authentification, et réinitialisation du mot de passe par lien à usage unique.",
   "landing.modules.note":
-    "La facturation, les paiements, les stocks et les RH ne sont pas encore activés dans ce pilote.",
+    "Toutes les offres incluent la facturation, les paiements et les documents. Les produits et le stock sont inclus à partir de Professional. Les RH ne sont pas encore disponibles.",
   "landing.security.eyebrow": "Sécurité",
   "landing.security.title": "Conçu pour un accès maîtrisé",
   "landing.security.invite.title": "Sur invitation uniquement",
@@ -187,14 +187,14 @@ export const fr = {
   "dashboard.newQuotation": "Nouveau devis",
   "dashboard.newProject": "Nouveau projet",
   "dashboard.pilotNote":
-    "Périmètre pilote : clients, devis, projets et tâches. La facturation, les paiements, le stock et les RH ne sont pas encore activés.",
+    "Vous voyez les fonctions incluses dans l’offre de votre entreprise et autorisées par votre rôle.",
 
   "customers.title": "Clients",
   "customers.subtitle":
     "Entreprises et particuliers avec lesquels GHT travaille, par établissement.",
   "customers.new": "Nouveau client",
   "customers.edit": "Modifier le client",
-  "customers.searchHint": "Nom ou numéro client",
+  "customers.searchHint": "Nom, téléphone ou n° de reçu",
   "customers.empty":
     "Aucun client pour le moment. Ajoutez le premier pour démarrer un devis ou un projet.",
   "customers.contact": "Contact",
