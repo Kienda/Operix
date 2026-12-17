@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { priceSale } from './commercial.controller';
-import { template, documentBrand } from './document-templates';
+import { template, documentBrand, validDesign } from './document-templates';
 import {
   entitledPermissions,
   parseEntitlements,
@@ -57,6 +57,42 @@ describe('Commercial calculations and document contracts', () => {
     });
     expect(brand.color).toBe('#07354a');
     expect(brand).not.toHaveProperty('secret');
+    expect(brand).not.toHaveProperty('design');
+  });
+  it('accepts only known design choices, and drops a stored design that is not valid', () => {
+    const design = {
+      style: 'cadre',
+      accent: '#d4a017',
+      receiptFormat: 'receipt',
+      amountInWords: true,
+      fields: ['Site', 'Surface'],
+      photos: ['data:image/jpeg;base64,/9j/4AAQSkZJRg=='],
+      message: 'Merci',
+    };
+    expect(validDesign(design)).toBe(true);
+    for (const bad of [
+      { style: 'x" onload="' },
+      { accent: 'url(evil)' },
+      { receiptFormat: 'A0' },
+      { amountInWords: 'yes' },
+      { fields: ['a', 'b', 'c', 'd'] },
+      { fields: [' '] },
+      { photos: ['data:image/svg+xml;base64,PHN2Zz4='] },
+      { photos: ['https://tracker.example/p.jpg'] },
+      { photos: [`data:image/jpeg;base64,/9j/${'A'.repeat(40000)}`] },
+      { message: 'x'.repeat(161) },
+      { unknown: 'field' },
+      [],
+      null,
+    ])
+      expect(validDesign(bad)).toBe(false);
+    const stored = (value: unknown) =>
+      documentBrand({
+        name: 'Synthetic',
+        settings: { business: { branding: { design: value } } },
+      });
+    expect(stored(design)).toHaveProperty('design.style', 'cadre');
+    expect(stored({ style: 'unknown' })).not.toHaveProperty('design');
   });
 });
 describe('Entitlement policy', () => {

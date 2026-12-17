@@ -45,7 +45,15 @@ import {
 import { RequirePermissions } from '../security/permissions.decorator';
 import type { AuthenticatedRequest } from '../security/request-context';
 import { decimal, money } from './decimal';
-import { documentBrand, DOCUMENT_TEMPLATES, template, validLogo } from './document-templates';
+import {
+  contactDetails,
+  documentBrand,
+  DOCUMENT_STYLES,
+  DOCUMENT_TEMPLATES,
+  template,
+  validDesign,
+  validLogo,
+} from './document-templates';
 import { postStockMovement } from './inventory.controller';
 
 class BusinessDto {
@@ -62,6 +70,10 @@ class LineDto {
   @IsString() unitPrice!: string;
   @IsOptional() @IsString() discount?: string;
 }
+class SaleFieldDto {
+  @IsString() @MinLength(1) @MaxLength(40) label!: string;
+  @IsString() @MinLength(1) @MaxLength(200) value!: string;
+}
 export class SaleDto {
   @IsUUID() requestId!: string;
   @IsUUID() customerId!: string;
@@ -76,6 +88,13 @@ export class SaleDto {
   @ValidateNested({ each: true })
   @Type(() => LineDto)
   items!: LineDto[];
+  /** The company's own lines above the table, such as a building site or a surface. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(3)
+  @ValidateNested({ each: true })
+  @Type(() => SaleFieldDto)
+  fields?: SaleFieldDto[];
 }
 export function priceSale(body: Pick<SaleDto, 'currency' | 'taxRate' | 'items'>) {
   const round = (d: Prisma.Decimal) =>
@@ -134,6 +153,7 @@ export class CommercialController {
       brand: documentBrand(org),
       profiles: BUSINESS_PROFILES,
       templates: DOCUMENT_TEMPLATES,
+      styles: DOCUMENT_STYLES,
       entitlements: assignedEntitlements(subscription),
       readOnly: subscriptionReadOnly(subscription),
     };
@@ -154,8 +174,11 @@ export class CommercialController {
       'terms',
       'paymentInstructions',
     ]);
+    const { design, ...texts } = body.branding;
+    if (design !== undefined && !validDesign(design))
+      throw new BadRequestException('Invalid document design');
     if (
-      Object.entries(body.branding).some(
+      Object.entries(texts).some(
         ([k, v]) =>
           !allowed.has(k) ||
           typeof v !== 'string' ||
@@ -210,6 +233,7 @@ export class CommercialController {
   @Post('invoices')
   async issue(@Body() body: SaleDto, @Req() req: AuthenticatedRequest) {
     const priced = priceSale(body);
+    const fields = (body.fields ?? []).map(({ label, value }) => ({ label, value }));
     const request = JSON.stringify({
       customerId: body.customerId,
       branchId: body.branchId ?? null,
@@ -217,6 +241,7 @@ export class CommercialController {
       kind: body.kind,
       dueAt: body.dueAt ?? null,
       ...priced,
+      ...(fields.length ? { fields } : {}),
     });
     const execute = () =>
       serializable(this.db, async (tx) => {
@@ -281,15 +306,12 @@ export class CommercialController {
           brand: documentBrand(org),
           customer: {
             name: customer.name,
-            ...Object.fromEntries(
-              Object.entries(jsonObject(customer.data)).filter(
-                ([k, v]) => ['address', 'phone', 'email'].includes(k) && typeof v === 'string',
-              ),
-            ),
+            ...contactDetails(customer.data),
           },
           currency: body.currency,
           dueAt: body.dueAt ?? null,
           ...priced,
+          ...(fields.length ? { fields } : {}),
         };
         const invoice = await tx.invoice.create({
           data: {

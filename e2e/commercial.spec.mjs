@@ -306,3 +306,131 @@ for (const language of ["en", "fr"])
     );
     expect(errors).toEqual([]);
   });
+
+test("a company designs its own documents and new ones use that design", async ({
+  page,
+}) => {
+  await db.organization.update({
+    where: { id: credentials.organizationId },
+    data: { settings: {} },
+  });
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto(`${env.web}/#/login`);
+  await page.evaluate(() => localStorage.setItem("operix.locale", "fr"));
+  await page.reload();
+  await page
+    .getByLabel("E-mail professionnel", { exact: true })
+    .fill(credentials.email);
+  await page
+    .getByLabel("Mot de passe", { exact: true })
+    .fill(credentials.password);
+  await page.getByRole("button", { name: "Se connecter", exact: true }).click();
+  await page.getByRole("link", { name: "Documents et ventes" }).click();
+  await page
+    .getByRole("button", { name: "Paramètres entreprise", exact: true })
+    .click();
+
+  const preview = page.locator(".dd-preview .cx-document");
+  await expect(preview).toHaveClass(/dx-carnet/);
+  await expect(preview).toContainText(
+    "Quatre millions deux cent quarante mille francs guinéens",
+  );
+  await page.getByRole("radio", { name: /Cadre/ }).check();
+  await expect(preview).toHaveClass(/dx-cadre/);
+  // Pictures far above the stored limit, as they come from a phone.
+  const picture = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1800;
+    canvas.height = 1300;
+    const context = canvas.getContext("2d");
+    const noise = context.createImageData(canvas.width, canvas.height);
+    for (let i = 0; i < noise.data.length; i++)
+      noise.data[i] = i % 4 === 3 ? 255 : (i * 7919) % 251;
+    context.putImageData(noise, 0, 0);
+    context.fillStyle = "#0b4ea2";
+    for (let i = 0; i < 400; i++)
+      context.fillRect(Math.random() * 1800, Math.random() * 1300, 60, 60);
+    return canvas.toDataURL("image/png").split(",")[1];
+  });
+  const file = {
+    name: "chantier.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(picture, "base64"),
+  };
+  expect(file.buffer.length).toBeGreaterThan(150000);
+  await page.getByLabel("Logo", { exact: false }).first().setInputFiles(file);
+  await expect(preview.locator(".cx-logo")).toBeVisible();
+  for (const n of [1, 2, 3]) {
+    await page.getByLabel(/Photos de vos réalisations/).setInputFiles(file);
+    await expect(preview.locator(".dx-photos img")).toHaveCount(n);
+  }
+  await page.getByLabel(/^Activité/).fill("Pose de pavés et dalettes");
+  await page.getByLabel(/^Nom dans une autre langue/).fill("مؤسسة تجريبية");
+  await page.getByLabel(/^Signature à gauche/).fill("Le Responsable");
+  await page.getByLabel("Ligne supplémentaire 1", { exact: true }).fill("Site");
+  await page
+    .getByLabel("Ligne supplémentaire 2", { exact: true })
+    .fill("Surface");
+  await page
+    .getByRole("combobox", { name: "Format des reçus", exact: true })
+    .selectOption("receipt");
+  await page.screenshot({
+    path: "e2e/evidence/commercial/fr-design-desktop.png",
+    fullPage: true,
+    animations: "disabled",
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
+  await expect(page.getByText(/^Enregistré\. Les nouveaux/)).toBeVisible();
+
+  await page.getByRole("button", { name: "Factures", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Émettre la facture", exact: true })
+    .click();
+  await page
+    .getByRole("combobox", { name: "Client", exact: true })
+    .selectOption({ label: "SYNTHETIC Client" });
+  await page.getByLabel("Site", { exact: true }).fill("Lambanyi");
+  await page.getByLabel("Désignation", { exact: true }).fill("Pavés");
+  await page
+    .getByRole("textbox", { name: "Prix unitaire", exact: true })
+    .fill("1250000");
+  await page
+    .getByRole("button", { name: "Émettre la facture", exact: true })
+    .last()
+    .click();
+  const issued = page.locator(".cx-document");
+  await expect(issued).toHaveClass(/dx-cadre/);
+  await expect(issued).toContainText("Site : Lambanyi");
+  // Left empty on the form, so not printed.
+  await expect(issued).not.toContainText("Surface");
+  await expect(issued).toContainText("Le Responsable");
+  await expect(issued).toContainText("مؤسسة تجريبية");
+  await expect(issued).toContainText(
+    "Un million deux cent cinquante mille francs guinéens",
+  );
+
+  // A later change of design leaves an issued invoice as it was.
+  const stored = await db.organization.findUniqueOrThrow({
+    where: { id: credentials.organizationId },
+  });
+  stored.settings.business.branding.design.style = "sobre";
+  await db.organization.update({
+    where: { id: credentials.organizationId },
+    data: { settings: stored.settings },
+  });
+  await page.getByRole("button", { name: "Fermer", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Aperçu", exact: true })
+    .first()
+    .click();
+  await expect(issued).toHaveClass(/dx-cadre/);
+  expect(errors).toEqual([]);
+});

@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from "react";
 import { api, records } from "../api.js";
 import { ct } from "../commercial-i18n.js";
-import { launchCatalogs } from "../launch-messages.js";
+import { getLanguage } from "../i18n.js";
+import { DocumentPreview, methodLabel } from "../document-view.jsx";
 import { PageHeader, StateView, useResource } from "../ui.jsx";
 import "./commercial.css";
+import { DocumentSettings, FormatOptions } from "./document-design.jsx";
 import { DocumentActions } from "./document-tools.jsx";
 
 const allowed = (s, p) => s.permissions.includes(p);
@@ -41,6 +43,8 @@ export default function Commercial({ session }) {
     allowed(session, "invoices.view") ? "invoices" : "stationery",
   );
   const [doc, setDoc] = useState(null);
+  // Kept here: the form is rebuilt when the saved settings are read again.
+  const [saved, setSaved] = useState(false);
   return (
     <>
       <PageHeader title={ct("title")} />
@@ -66,6 +70,7 @@ export default function Commercial({ session }) {
               aria-pressed={tab === k}
               onClick={() => {
                 setTab(k);
+                setSaved(false);
                 setDoc(null);
               }}
             >
@@ -93,7 +98,16 @@ export default function Commercial({ session }) {
             ) : tab === "stationery" ? (
               <Stationery config={c} onDocument={setDoc} />
             ) : (
-              <Settings config={c} onSaved={config.reload} />
+              <DocumentSettings
+                config={c}
+                company={session.organization.name}
+                saved={saved}
+                onEdit={() => setSaved(false)}
+                onSaved={() => {
+                  setSaved(true);
+                  config.reload();
+                }}
+              />
             )}
           </>
         )}
@@ -202,6 +216,7 @@ function Invoices({ session, config, onDocument }) {
       {creating && (
         <InvoiceForm
           session={session}
+          fieldLabels={config.brand.design?.fields ?? []}
           onIssued={async (id) => {
             setCreating(false);
             invoices.reload();
@@ -270,7 +285,7 @@ function Invoices({ session, config, onDocument }) {
   );
 }
 
-function InvoiceForm({ session, onIssued }) {
+function InvoiceForm({ session, fieldLabels, onIssued }) {
   const key = `operix.invoice.draft:${session.organization.id}:${session.user.id}`;
   const [body, setBody] = useState(() => {
     try {
@@ -320,6 +335,9 @@ function InvoiceForm({ session, onIssued }) {
       );
       const result = await post("/commercial/invoices", {
         ...body,
+        fields: fieldLabels
+          .map((label) => ({ label, value: body.fields?.[label]?.trim() }))
+          .filter((f) => f.value),
         branchId: customer?.branchId ?? undefined,
       });
       try {
@@ -396,6 +414,22 @@ function InvoiceForm({ session, onIssued }) {
           />,
         )}
       </div>
+      {fieldLabels.length > 0 && (
+        <div className="cx-grid">
+          {fieldLabels.map((name) => (
+            <label className="cx-field" key={name}>
+              <span>{name}</span>
+              <input
+                maxLength={200}
+                value={body.fields?.[name] ?? ""}
+                onChange={(e) =>
+                  change("fields", { ...body.fields, [name]: e.target.value })
+                }
+              />
+            </label>
+          ))}
+        </div>
+      )}
       {body.items.map((item, i) => (
         <fieldset key={i} className="cx-grid">
           <legend>{i + 1}</legend>
@@ -487,6 +521,17 @@ function InvoiceForm({ session, onIssued }) {
       >
         {ct("add")}
       </Button>
+      <Button
+        disabled={body.items.length >= 100}
+        onClick={() =>
+          change("items", [
+            ...body.items,
+            { ...line(), description: ct("labour"), unit: ct("flatRate") },
+          ])
+        }
+      >
+        {ct("addLabour")}
+      </Button>
       {error && <p role="alert">{error}</p>}
       <button
         className="px-btn px-btn-primary"
@@ -568,7 +613,9 @@ function PaymentForm({ invoice, session, onClose, onDocument, onUpdated }) {
                 "Card",
                 "Other",
               ].map((m) => (
-                <option key={m}>{m}</option>
+                <option key={m} value={m}>
+                  {methodLabel(m, getLanguage())}
+                </option>
               ))}
             </select>,
           )}
@@ -677,294 +724,11 @@ function Stationery({ config, onDocument }) {
       {label(
         "format",
         <select value={format} onChange={(e) => setFormat(e.target.value)}>
-          {["A4", "A5", "receipt", "thermal"].map((v) => (
-            <option key={v}>{v}</option>
-          ))}
+          <FormatOptions />
         </select>,
       )}
       {error && <p role="alert">{error}</p>}
       <button className="px-btn px-btn-primary">{ct("preview")}</button>
     </form>
-  );
-}
-
-function Settings({ config, onSaved }) {
-  const [body, setBody] = useState({
-      industry: "general",
-      language: "fr",
-      format: "A4",
-      ...config.business,
-      branding: config.business.branding ?? {},
-    }),
-    [error, setError] = useState(""),
-    [busy, setBusy] = useState(false);
-  return (
-    <form
-      className="px-card cx-form"
-      onSubmit={async (e) => {
-        e.preventDefault();
-        setBusy(true);
-        try {
-          await api("/commercial/configuration", { method: "PUT", body });
-          onSaved();
-        } catch (e) {
-          setError(e.message);
-        } finally {
-          setBusy(false);
-        }
-      }}
-    >
-      {label(
-        "industry",
-        <select
-          value={body.industry}
-          onChange={(e) => setBody({ ...body, industry: e.target.value })}
-        >
-          {Object.keys(config.profiles).map((k) => (
-            <option key={k}>{k}</option>
-          ))}
-        </select>,
-      )}
-      {label(
-        "language",
-        <select
-          value={body.language}
-          onChange={(e) => setBody({ ...body, language: e.target.value })}
-        >
-          <option value="fr">Français</option>
-          <option value="en">English</option>
-        </select>,
-      )}
-      {label(
-        "format",
-        <select
-          value={body.format}
-          onChange={(e) => setBody({ ...body, format: e.target.value })}
-        >
-          {["A4", "A5", "receipt", "thermal"].map((k) => (
-            <option key={k}>{k}</option>
-          ))}
-        </select>,
-      )}
-      {label(
-        "logo",
-        <input
-          type="file"
-          accept="image/png"
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            if (!file) return;
-            if (file.size > 150000) {
-              setError("PNG: 150 KB maximum");
-              return;
-            }
-            const reader = new FileReader();
-            reader.onload = () =>
-              setBody((b) => ({
-                ...b,
-                branding: { ...b.branding, logo: String(reader.result) },
-              }));
-            reader.readAsDataURL(file);
-          }}
-        />,
-      )}
-      {[
-        "address",
-        "phone",
-        "email",
-        "nif",
-        "rccm",
-        "color",
-        "terms",
-        "paymentInstructions",
-      ].map((k) =>
-        label(
-          k,
-          <input
-            maxLength={4000}
-            value={body.branding[k] ?? ""}
-            onChange={(e) =>
-              setBody({
-                ...body,
-                branding: { ...body.branding, [k]: e.target.value },
-              })
-            }
-          />,
-        ),
-      )}
-      {error && <p role="alert">{error}</p>}
-      <button
-        className="px-btn px-btn-primary"
-        disabled={busy || config.readOnly}
-      >
-        {ct("save")}
-      </button>
-    </form>
-  );
-}
-
-const methodLabels = {
-  ORANGE_MONEY: "orangeMoney",
-  BANK: "bank",
-  CASH: "cash",
-};
-// Receipts store a method code; older and company receipts may hold free text.
-const methodLabel = (method, language) =>
-  launchCatalogs[language]?.[methodLabels[method]] ?? method;
-
-export function DocumentPreview({ document: d }) {
-  const tr = (k) => ct(k, d.language),
-    receipt = d.kind.includes("receipt") || d.kind.startsWith("cash_");
-  const rows = d.blank
-    ? Array.from({ length: d.format === "thermal" ? 5 : 12 }, () => ({}))
-    : (d.items ?? []);
-  const money = (value) =>
-    value == null
-      ? ""
-      : `${new Intl.NumberFormat(d.language === "fr" ? "fr-FR" : "en-US", { maximumFractionDigits: d.currency === "GNF" ? 0 : 2 }).format(value)} ${d.currency ?? ""}`;
-  return (
-    <article
-      className={`cx-document cx-${d.format}`}
-      style={{ "--document-color": d.brand.color }}
-      lang={d.language}
-    >
-      <header>
-        <div>
-          {d.brand.logo && (
-            <img className="cx-logo" src={d.brand.logo} alt={d.brand.company} />
-          )}
-          <h1>{d.brand.company}</h1>
-          {d.brand.address && <p>{d.brand.address}</p>}
-          {(d.brand.phone || d.brand.email) && (
-            <p>
-              {d.brand.phone} {d.brand.email}
-            </p>
-          )}
-          {(d.brand.nif || d.brand.rccm) && (
-            <p>
-              {d.brand.nif && `NIF: ${d.brand.nif}`}{" "}
-              {d.brand.rccm && `RCCM: ${d.brand.rccm}`}
-            </p>
-          )}
-        </div>
-        <div>
-          <h2>{d.title}</h2>
-          <p>
-            {tr("number")}: {d.number ?? "……………………"}
-          </p>
-          <p>
-            {tr("date")}:{" "}
-            {d.issuedDate ?? d.issuedAt?.slice(0, 10) ?? "…… / …… / …………"}
-          </p>
-        </div>
-      </header>
-      <p className="cx-rule">
-        <b>{tr(receipt ? "received" : "customer")}:</b>{" "}
-        {d.customer?.name ?? "………………………………………………………………"}
-      </p>
-      {d.kind === "customer_statement" && !d.blank ? (
-        <>
-          {d.truncated && <p>{tr("statementTruncated")}</p>}
-          <table>
-            <thead>
-              <tr>
-                {["number", "date", "total", "paid", "balance"].map((k) => (
-                  <th key={k}>{tr(k)}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {d.entries.map((i) => (
-                <tr key={i.number}>
-                  <td>{i.number}</td>
-                  <td>{i.date}</td>
-                  <td>{money(i.total)}</td>
-                  <td>{money(i.paid)}</td>
-                  <td>{money(i.outstanding)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <p>
-            {tr("collected")}: {money(d.collected)}
-          </p>
-        </>
-      ) : receipt ? (
-        <div className="cx-payment-fields">
-          <p>
-            {tr("amount")}: {money(d.total) || "………………………………………………………………"}
-          </p>
-          <p>
-            {d.blank
-              ? `${tr("reason")}: ………………………………………………………………`
-              : `${tr("method")}: ${methodLabel(d.method, d.language)}`}
-          </p>
-          <p>
-            {tr("reference")}: {d.reference ?? "………………………………………………………………"}
-          </p>
-          <p>
-            {tr("balance")}:{" "}
-            {d.blank ? "………………………………………………………………" : money(d.outstanding)}
-          </p>
-          {d.blank && (
-            <p>☐ Cash / Espèces　 ☐ Orange Money　 ☐ Cheque / Chèque</p>
-          )}
-        </div>
-      ) : (
-        <table>
-          <thead>
-            <tr>
-              {["description", "quantity", "discount", "price", "total"].map(
-                (k) => (
-                  <th key={k}>{tr(k)}</th>
-                ),
-              )}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((i, n) => (
-              <tr key={n}>
-                <td>{i.description ?? " "}</td>
-                <td>
-                  {i.quantity} {i.unit}
-                </td>
-                <td>{money(i.discount)}</td>
-                <td>{money(i.unitPrice)}</td>
-                <td>{money(i.lineTotal)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      {!receipt && (
-        <div className="cx-totals">
-          <p>
-            {tr("taxAmount")}: {money(d.tax)}
-          </p>
-          <p>
-            <b>
-              {tr("total")}: {money(d.total)}
-            </b>
-          </p>
-          <p>
-            {tr("paid")}: {money(d.paid)}
-          </p>
-          <p>
-            {tr("balance")}: {money(d.outstanding)}
-          </p>
-        </div>
-      )}
-      {d.dueAt && (
-        <p>
-          {tr("due")}: {d.dueAt}
-        </p>
-      )}
-      <p>{d.brand.paymentInstructions}</p>
-      <p>{d.brand.terms}</p>
-      <footer>
-        <span>{tr("signature")}</span>
-        <span>{tr("clientSignature")}</span>
-      </footer>
-    </article>
   );
 }

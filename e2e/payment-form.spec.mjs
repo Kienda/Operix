@@ -189,7 +189,7 @@ test("a receipt names the payment method in the document language", async ({
   });
   await page.getByRole("button", { name: "Reçu", exact: true }).click();
   await expect(page.locator(".cx-document")).toContainText(
-    "Mode de paiement: Virement / dépôt bancaire",
+    "Mode de paiement : Virement / dépôt bancaire",
   );
 });
 
