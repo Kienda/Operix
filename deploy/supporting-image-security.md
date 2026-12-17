@@ -93,13 +93,18 @@ initialized by official PostgreSQL 16.15 Alpine 3.24 (the live image's base) sta
 the 16.16 candidate with 5,000 Unicode/decimal rows identical by count, sum and content
 hash, a working index lookup, and `amcheck` `bt_index_check(heapallindexed)` passing.
 
-### Pending refresh (December 16, 2026)
+### Adoption record (December 16, 2026)
 
-The Postgres image's gosu is rebuilt with Go 1.27.5 (see `docs/cloudflared-security-patch.md`
-for the findings). PostgreSQL 16.16, Redis 7.4.12, their packages and the storage contract are
-unchanged. The retained lock below no longer matches the build inputs, so the workflow publishes
-all seven images until this refresh is adopted on the host and the new digests are locked.
-The host refuses the release until the exact approval in "Adoption path" is given.
+The Postgres image's gosu was rebuilt with Go 1.27.5 (findings in `docs/cloudflared-security-patch.md`).
+PostgreSQL 16.16, Redis 7.4.12 and the storage contract are unchanged. Adopted with release
+`6da1bd5f4503173379158cf279fd5f3af0048bcf-49809715353-1` (run 49809715353; staging re-run as attempt 2):
+
+- `operix-postgres@sha256:317c958683260ec710acb210e225031ddb13ef5da0b8ddead00e31cc9bdcc9c2`
+- `operix-redis@sha256:be122707bf3b2572fd61f7b6f6988c9e249e597fcdbe75a7e4510b59d3a5f931`
+- pre-refresh backup `20261216T143607Z-pre-support-refresh-<release>.dump`; approval consumed as
+  `/etc/operix/support-refresh.applied-20261216T143622Z`; row counts matched the backup rehearsed that day.
+
+`support-images.lock.json` names these digests and publication is back on `--retain-support`.
 
 ### Adoption record (December 3, 2026)
 
@@ -111,9 +116,7 @@ Adopted on staging with release `1eeca74f673ec80acfeb65fcd8751168cecb85ed-472225
 - pre-refresh backup `20261203T233419Z-pre-support-refresh-<release>.dump`; approval consumed as
   `/etc/operix/support-refresh.applied-20261203T233433Z`; both pending migrations applied.
 
-`support-images.lock.json` now names these digests and the workflow is back on
-`publish --retain-support`, so application releases need no host approval. The procedure
-below applies to the next supporting-image refresh.
+The procedure below applies to the next supporting-image refresh.
 
 ### Adoption path
 
@@ -144,7 +147,8 @@ Operator steps:
 3. On the host, after the release is received, print the exact approval for review:
    `python3 <release>/deploy/scripts/support-storage.py approval <release>/deploy/images.json /opt/ght/apps/operix/support-storage.json`
 4. If it shows only the expected postgres/redis digests, save it as
-   `/etc/operix/support-refresh.approved` (root:root, 0600) and run the approved deploy.
+   `/etc/operix/support-refresh.approved` (root:root, 0600), move the refused `releases/<release>` directory to
+   `/opt/ght/apps/operix/refused-releases/` (the receiver never overwrites one), and re-run the `staging` job.
 5. Afterwards, re-lock `support-images.lock.json` to the new source release/digests
    and restore `publish --retain-support` for application-only releases.
 
