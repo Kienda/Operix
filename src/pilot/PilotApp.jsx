@@ -1,6 +1,7 @@
 import React, { Suspense, useEffect, useMemo, useState } from "react";
 import {
   BriefcaseBusiness,
+  CalendarClock,
   FileText,
   LayoutDashboard,
   ListTodo,
@@ -37,6 +38,7 @@ import {
   ProjectList,
 } from "./screens/projects.jsx";
 import TaskList from "./screens/tasks.jsx";
+import MyAttendance from "./screens/my-attendance.jsx";
 import Team from "./screens/team.jsx";
 import Account from "./screens/account.jsx";
 import Commercial from "./screens/commercial.jsx";
@@ -83,6 +85,12 @@ const NAV = [
     label: "nav.tasks",
     icon: ListTodo,
     permission: "tasks.view",
+  },
+  {
+    path: "/my-attendance",
+    label: "nav.myAttendance",
+    icon: CalendarClock,
+    permission: "attendance.view_own",
   },
   {
     path: "/team",
@@ -331,6 +339,8 @@ function Shell({ session, route }) {
       );
   else if (first === "tasks" && can(session, "tasks.view"))
     screen = <TaskList session={session} query={route.query} />;
+  else if (first === "my-attendance" && can(session, "attendance.view_own"))
+    screen = <MyAttendance session={session} />;
   else if (first === "team" && can(session, "users.manage"))
     screen = <Team session={session} />;
   else

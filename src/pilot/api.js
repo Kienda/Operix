@@ -204,6 +204,10 @@ export const quotations = {
 export const projects = {
   command: (id, name, body) => post(`/projects/${id}/${name}`, body),
 };
+export const attendance = {
+  /** Own shifts only; the API takes the person from the session. */
+  myMonth: (month) => api(`/attendance/mine/month${qs({ month })}`),
+};
 export const workspace = {
   dashboard: () => api("/workspace/dashboard"),
   search: (q) => api(`/workspace/search${qs({ q })}`),

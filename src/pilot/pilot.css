@@ -222,6 +222,7 @@ h1, h2, h3 { font-family: var(--px-font-display); }
 .px-actions-start { justify-content: flex-start; }
 .px-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-bottom: 16px; }
 .px-filters .px-field { min-width: 200px; }
+.px-month-nav { flex-wrap: nowrap; }
 .px-checks { border: 1px solid var(--px-line); border-radius: 8px; padding: 10px 14px; display: flex; flex-direction: column; gap: 2px; margin: 0; }
 .px-checks legend { font-weight: 600; font-size: 14px; padding: 0 4px; }
 .px-checks label { min-height: 40px; display: flex; align-items: center; gap: 10px; }
@@ -332,6 +333,7 @@ h1, h2, h3 { font-family: var(--px-font-display); }
   .px-page-actions .px-btn { flex: 1 1 auto; }
   .px-dl > div { grid-template-columns: 1fr; gap: 2px; }
   .px-filters .px-field { min-width: 0; flex: 1 1 100%; }
+  .px-month-nav .px-field { flex: 1 1 0; }
   .px-pilot-tag { display: none; }
   /* Tables become labelled cards instead of sideways scrolling. */
   .px-table thead { display: none; }

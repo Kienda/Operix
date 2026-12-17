@@ -80,6 +80,23 @@ function isActive(override: PermissionOverride, now: Date): boolean {
   return !override.expiresAt || override.expiresAt.getTime() > now.getTime();
 }
 
+/**
+ * Reading one's own attendance comes with being staff, not with a particular
+ * role, so roles already stored in company databases do not each need editing.
+ * Module, plan and explicit deny rules still apply. Portal customers and
+ * platform operators are not company staff and receive nothing here.
+ */
+const STAFF_SELF_SERVICE: readonly string[] = ['attendance.view_own'];
+
+export function withStaffSelfService(role: {
+  permissions: readonly string[];
+  dataScope: string;
+}): string[] {
+  const staff =
+    role.dataScope !== 'customer' && !role.permissions.some((p) => p.startsWith('platform.'));
+  return [...new Set([...role.permissions, ...(staff ? STAFF_SELF_SERVICE : [])])];
+}
+
 export function buildAbility(input: AbilityInput, now: Date = new Date()): Ability {
   const enabled = new Set<ModuleKey>(input.enabledModules);
   const overrides = (input.overrides ?? []).filter((o) => isActive(o, now));
