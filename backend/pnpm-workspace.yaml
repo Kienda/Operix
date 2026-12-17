@@ -42,5 +42,5 @@ overrides:
   'effect@<3.22.1': 3.22.5
   nanoid: 3.3.18
   source-map-js: 1.2.2
-  # Vite bundles launch-editor; 8.2.4 fixes the Windows editor-launch advisories.
-  'vite@>=8.2.0 <8.2.4': 8.2.4
+  # 8.2.4 fixed the launch-editor advisories; 8.2.5 fixes GHSA-p4f5-76q4-ffq7 (critical).
+  'vite@>=8.2.0 <8.2.5': 8.2.6
