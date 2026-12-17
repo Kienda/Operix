@@ -82,6 +82,15 @@
         "verification": "SHA256 plus apk signature verification against pinned base Alpine keys; installation network disabled"
       },
       {
+        "architecture": "amd64",
+        "package": "krb5-libs",
+        "from": "1.22.3-r0",
+        "version": "1.22.4-r0",
+        "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/krb5-libs-1.22.4-r0.apk",
+        "sha256": "c5a1ead1ac402f4afe3974f4d10c2de3d29bd48c04bfb62501202c88dccc1b37",
+        "verification": "SHA256 plus apk signature verification against pinned base Alpine keys; installation network disabled"
+      },
+      {
         "architecture": "arm64",
         "package": "busybox",
         "from": "1.37.0-r31",
@@ -133,6 +142,15 @@
         "version": "2.13.9-r5",
         "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/libxml2-2.13.9-r5.apk",
         "sha256": "1b955e97abfb07f24a1d6d4b7699be8f4f55fc180fd1f8191408335c36bf603c",
+        "verification": "SHA256 plus apk signature verification against pinned base Alpine keys; installation network disabled"
+      },
+      {
+        "architecture": "arm64",
+        "package": "krb5-libs",
+        "from": "1.22.3-r0",
+        "version": "1.22.4-r0",
+        "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/krb5-libs-1.22.4-r0.apk",
+        "sha256": "7f2a9e3f392569faa3c74fe97d4349cc69052e1036c4a0b39d528431e027425d",
         "verification": "SHA256 plus apk signature verification against pinned base Alpine keys; installation network disabled"
       }
     ]
