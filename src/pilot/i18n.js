@@ -39,6 +39,10 @@ export function onLanguage(fn) {
   return () => listeners.delete(fn);
 }
 
+/** Catalog roles are stored in English; custom roles keep the name they were given. */
+export const roleName = (role) => (en[`role.${role?.key}`] ? t(`role.${role.key}`) : role?.name);
+export const roleHint = (role) => (en[`roleHint.${role?.key}`] ? t(`roleHint.${role.key}`) : role?.description);
+
 /** t('key', { name }) → catalog string with {placeholders}; falls back to English, then the key. */
 export function t(key, params) {
   const template = catalogs[language][key] ?? en[key];

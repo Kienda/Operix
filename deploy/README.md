@@ -352,4 +352,6 @@ The existing compiled `dist/cli/bootstrap-pilot.js` provisions roles/branches an
 default password. Running it writes application data and can send email, so perform a separate approved
 dry-run/review and controlled invocation after SMTP, MFA and release gates pass. The invite command may print
 a bearer link on mail failure; never run provisioning through a workflow/SSM log that broadly exposes output.
-Finance, inventory, HR, payroll and field modules remain outside the enforced `core,crm,sales,projects` ceiling.
+The enforced ceiling is `core,crm,sales,projects,finance,documents,inventory,platform`: what the sold plans promise. Each company still gets only
+its own plan's features. Procurement, reports, HR, payroll and field modules stay outside it. Before this ceiling
+reaches live customers, confirm a database backup and a restore of it (see the launch gates above).

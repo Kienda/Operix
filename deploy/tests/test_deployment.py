@@ -179,7 +179,7 @@ class DeploymentContracts(unittest.TestCase):
         self.assertTrue(config["networks"]["queue"]["internal"])
         self.assertIn("worker-disabled", services["worker"]["profiles"])
         self.assertEqual(services["api"]["environment"]["SEED_DEMO_DATA"], "false")
-        self.assertEqual(services["api"]["environment"]["OPERIX_MODULE_ALLOWLIST"], "core,crm,sales,projects,platform")
+        self.assertEqual(services["api"]["environment"]["OPERIX_MODULE_ALLOWLIST"], "core,crm,sales,projects,finance,documents,inventory,platform")
         web_conf = (ROOT / "deploy" / "nginx" / "web.conf").read_text()
         self.assertNotIn("api/v1/platform(/|$) { return 404; }", web_conf,
                          "The GHT admin console needs /api/v1/platform/* to reach the API")

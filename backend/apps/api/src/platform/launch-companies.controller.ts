@@ -27,9 +27,10 @@ import {
   MinLength,
 } from 'class-validator';
 import { createHash, randomBytes } from 'node:crypto';
-import { getSystemRole, MODULE_DEFINITIONS } from '@operix/permissions';
+import { MODULE_DEFINITIONS } from '@operix/permissions';
 import { DatabaseService } from './database.module';
 import { RequirePermissions } from '../security/permissions.decorator';
+import { ensureCompanyRoles } from './company-roles';
 import type { AuthenticatedRequest } from '../security/request-context';
 import { jsonObject } from '../security/authorization';
 import { SubscriptionBillingService, digest } from './subscription-billing.service';
@@ -195,16 +196,9 @@ export class LaunchCompaniesController {
             },
           });
         }
-        const roleDefinition = getSystemRole('company_owner')!;
-        const role = await tx.role.create({
-          data: {
-            organizationId: company.id,
-            name: roleDefinition.name,
-            systemKey: roleDefinition.key,
-            permissions: roleDefinition.permissions,
-            dataScope: roleDefinition.dataScope,
-            isSystem: true,
-          },
+        await ensureCompanyRoles(tx, company.id);
+        const role = await tx.role.findFirstOrThrow({
+          where: { organizationId: company.id, systemKey: 'company_owner' },
         });
         await tx.subscription.create({
           data: {

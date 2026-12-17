@@ -1,7 +1,7 @@
 export const fr = {
   "common.actions": "Actions",
   "common.all": "Tous",
-  "common.branch": "Agence",
+  "common.branch": "Établissement",
   "common.cancel": "Annuler",
   "common.close": "Fermer",
   "common.closeMenu": "Fermer le menu",
@@ -80,10 +80,10 @@ export const fr = {
   "landing.modules.eyebrow": "Modules",
   "landing.modules.title": "Ce que votre équipe peut utiliser dès aujourd’hui",
   "landing.modules.lead":
-    "Le pilote Operix couvre le parcours quotidien, du premier contact au travail livré. Chacun ne voit que ce que son rôle et son agence autorisent.",
+    "Le pilote Operix couvre le parcours quotidien, du premier contact au travail livré. Chacun ne voit que ce que son rôle et son établissement autorisent.",
   "landing.module.customers.title": "Gestion des clients",
   "landing.module.customers.body":
-    "Centralisez les fiches clients, les contacts et l’agence de rattachement.",
+    "Centralisez les fiches clients, les contacts et l’établissement de rattachement.",
   "landing.module.quotations.title": "Devis",
   "landing.module.quotations.body":
     "Créez des devis détaillés dont les taxes et totaux sont calculés par le serveur, envoyez-les et enregistrez la décision du client.",
@@ -95,7 +95,7 @@ export const fr = {
     "Confiez le travail aux bonnes personnes. Chaque employé voit et met à jour les tâches qui lui sont assignées.",
   "landing.module.team.title": "Équipe et autorisations",
   "landing.module.team.body":
-    "Invitez le personnel par e-mail et accordez l’accès par rôle et par agence.",
+    "Invitez le personnel par e-mail et accordez l’accès par rôle et par établissement.",
   "landing.module.security.title": "Sécurité du compte",
   "landing.module.security.body":
     "Connexion en deux étapes avec une application d’authentification, et réinitialisation du mot de passe par lien à usage unique.",
@@ -106,7 +106,7 @@ export const fr = {
   "landing.security.invite.title": "Sur invitation uniquement",
   "landing.security.invite.body":
     "Les comptes sont créés par des administrateurs autorisés. Il n’y a pas d’inscription publique.",
-  "landing.security.scope.title": "Rôles et agences",
+  "landing.security.scope.title": "Rôles et établissements",
   "landing.security.scope.body":
     "Les autorisations sont appliquées par le serveur à chaque requête, et pas seulement masquées dans l’interface.",
   "landing.security.mfa.title": "Connexion en deux étapes",
@@ -159,7 +159,7 @@ export const fr = {
     "Votre mot de passe a été modifié. Connectez-vous avec le nouveau mot de passe.",
   "auth.inviteTitle": "Activer votre compte Operix",
   "auth.inviteSubtitle":
-    "Votre rôle et vos agences ont été définis par votre administrateur.",
+    "Votre rôle et vos établissements ont été définis par votre administrateur.",
   "auth.firstName": "Prénom",
   "auth.lastName": "Nom",
   "auth.existingAccount":
@@ -191,7 +191,7 @@ export const fr = {
 
   "customers.title": "Clients",
   "customers.subtitle":
-    "Entreprises et particuliers avec lesquels GHT travaille, par agence.",
+    "Entreprises et particuliers avec lesquels GHT travaille, par établissement.",
   "customers.new": "Nouveau client",
   "customers.edit": "Modifier le client",
   "customers.searchHint": "Nom ou numéro client",
@@ -306,7 +306,7 @@ export const fr = {
   "projects.dueDate": "Échéance",
   "projects.startDate": "Date de début",
   "projects.editTitle": "Modifier {number}",
-  "projects.customerHint": "Le projet appartient à l’agence du client.",
+  "projects.customerHint": "Le projet appartient à l’établissement du client.",
   "projects.quotation": "Devis accepté",
   "projects.serviceType": "Prestation",
   "projects.serviceTypeHint":
@@ -369,7 +369,7 @@ export const fr = {
   "tasks.newFor": "Pour {project}",
   "tasks.assignee": "Attribuée à",
   "tasks.assigneeHint":
-    "Seuls les collègues ayant accès à l’agence du projet sont proposés.",
+    "Seuls les collègues ayant accès à l’établissement du projet sont proposés.",
   "tasks.dueDate": "Échéance",
   "tasks.due": "échéance {date}",
   "tasks.overdue": "en retard",
@@ -392,18 +392,18 @@ export const fr = {
 
   "team.title": "Équipe et accès",
   "team.subtitle":
-    "Invitez le personnel, définissez son rôle et ses agences, et retirez l’accès lors d’un départ.",
+    "Invitez le personnel, définissez son rôle et ses établissements, et retirez l’accès lors d’un départ.",
   "team.invite": "Inviter un membre",
   "team.members": "Membres",
   "team.noMembers": "Aucun membre dans votre périmètre.",
   "team.role": "Rôle",
-  "team.branches": "Agences",
+  "team.branches": "Établissements",
   "team.branchesHintAll":
-    "Ne cochez rien pour donner accès à toutes les agences.",
-  "team.branchesHintRequired": "Sélectionnez au moins une agence.",
+    "Ne cochez rien pour donner accès à tous les établissements.",
+  "team.branchesHintRequired": "Sélectionnez au moins un établissement.",
   "team.branchRequired":
-    "Sélectionnez au moins une agence pour cette personne.",
-  "team.allBranches": "Toutes les agences",
+    "Sélectionnez au moins un établissement pour cette personne.",
+  "team.allBranches": "Tous les établissements",
   "team.mfa": "Connexion en deux étapes",
   "team.mfaOn": "Activée",
   "team.mfaOff": "Désactivée",
@@ -443,7 +443,7 @@ export const fr = {
   "team.reactivate": "Réactiver {name}",
   "team.reactivateTitle": "Réactiver {name} ?",
   "team.reactivateBody":
-    "La personne pourra se reconnecter avec son rôle et ses agences actuels.",
+    "La personne pourra se reconnecter avec son rôle et ses établissements actuels.",
   "team.reactivateAction": "Réactiver",
   "team.reactivated": "Accès rétabli.",
 
@@ -475,4 +475,36 @@ export const fr = {
   "account.mfaDisable": "Désactiver",
   "account.mfaSessionsNote":
     "Modifier ce réglage vous déconnecte de vos autres appareils.",
+  "role.company_owner": "Propriétaire",
+  "role.company_admin": "Administrateur",
+  "role.accountant": "Comptable",
+  "role.sales_manager": "Responsable commercial",
+  "role.sales_representative": "Commercial",
+  "role.inventory_manager": "Gestionnaire de stock",
+  "role.project_manager": "Chef de projet",
+  "role.branch_manager": "Responsable d’établissement",
+  "role.auditor": "Auditeur (lecture seule)",
+  "roleHint.company_owner": "Contrôle complet de l’entreprise, y compris l’abonnement.",
+  "roleHint.company_admin": "Gère l’équipe, les réglages et l’activité quotidienne. Ne peut ni annuler ni rembourser un paiement.",
+  "roleHint.accountant": "Émet les factures, enregistre et confirme les paiements des clients.",
+  "roleHint.sales_manager": "Gère tous les clients et devis, et consulte les factures.",
+  "roleHint.sales_representative": "Travaille sur ses propres clients et devis.",
+  "roleHint.inventory_manager": "Gère les produits et le stock des établissements choisis.",
+  "roleHint.project_manager": "Pilote les projets et attribue les tâches.",
+  "roleHint.branch_manager": "Dirige les établissements choisis et ne voit que leurs données.",
+  "roleHint.auditor": "Consulte les données sans rien modifier.",
+  "establishments.title": "Établissements",
+  "establishments.usage": "{count} sur {limit} inclus dans votre offre",
+  "establishments.usageUnlimited": "{count} actif(s)",
+  "establishments.empty": "Aucun établissement. Ajoutez le premier.",
+  "establishments.add": "Ajouter un établissement",
+  "establishments.addBody": "Un magasin, bureau ou dépôt dont vous voulez suivre séparément l’équipe, le stock et les ventes.",
+  "establishments.name": "Nom de l’établissement",
+  "establishments.code": "Code court",
+  "establishments.codeHint": "2 à 12 lettres, chiffres ou tirets.",
+  "establishments.currency": "Devise",
+  "establishments.timezone": "Fuseau horaire",
+  "establishments.added": "{name} a été ajouté.",
+  "establishments.codeTaken": "Ce code est déjà utilisé par un autre établissement.",
+  "establishments.limitReached": "La limite d’établissements de votre offre est atteinte. Contactez GHT pour en ajouter.",
 };
