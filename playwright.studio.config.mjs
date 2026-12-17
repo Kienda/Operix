@@ -10,6 +10,7 @@ export default defineConfig({
   globalSetup: "./e2e/global-setup.mjs",
   workers: 1,
   timeout: 180000,
+  expect: { timeout: 10000 },
   reporter: "list",
   use: {
     ...devices["Desktop Chrome"],

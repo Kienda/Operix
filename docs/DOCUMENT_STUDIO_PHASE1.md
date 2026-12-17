@@ -1,7 +1,7 @@
 # Operix Document Studio – Phase 1 report
 
 FR: **Documents personnalisés** · EN: **Document Studio**
-Branch `feat/document-studio`, up to date with `main` at `2d71c2e`. December 15, 2026.
+Branch `feat/document-studio`, up to date with `main` at `6da1bd5`. December 16, 2026.
 
 **Status: built and tested locally. Not merged, not migrated on any shared database, not deployed.**
 
@@ -39,6 +39,9 @@ Two existing defects were found by the new tests and fixed, because issuing depe
 - Concurrent number allocation could return error 500. PostgreSQL serialization failures raised by raw
   queries were not retried (`platform/transaction.ts`).
 - A request above the size limit returned error 500 instead of 413 (`platform/api-exception.filter.ts`).
+
+`main` can now find a customer by receipt number. That search was extended to receipts that carry a company
+prefix, such as `REC-2026-000001` (`resources/resources.service.ts`).
 
 ## 3. Architecture
 
@@ -189,11 +192,60 @@ templates contain no company data. A shared link opens one document, and stops w
 ## 11. Before this can go live
 
 1. **Confirm the plan limits** in section 6.
-2. **Approve the migration** on the shared database, with a verified backup first.
+2. **Approve the migration.** Merging to `main` applies it to the live database: the release script takes a backup,
+   stops Operix, then migrates. Once applied, the script refuses to return to the previous version
+   automatically, because the database structure has changed.
 3. **Check the encryption key.** Logos, stamps and signatures use a key derived from
    `OPERIX_PAYMENT_EVIDENCE_KEY`, which `main` already supplies to the API. Without it, uploads are refused.
    If it is lost or replaced, stored images cannot be read: keep it in the encrypted backup procedure.
-4. **Approve the merge.** `main` now deploys automatically, so merging may be a deployment. The migration must
-   run before the new API starts. The new screens need the new API.
-5. The open items of the launch itself (deployment approval, API host routing, disabled worker) are unchanged
+4. **Choose one document system**: see section 12.
+5. **Approve the merge.** Every push to `main` publishes and deploys once the checks pass, so merging is a
+   deployment. The release order is correct for this change: migration first, then the API and the screens together.
+6. The open items of the launch itself (deployment approval, API host routing, disabled worker) are unchanged
    by this work; see [the stabilization notes](SAME_DAY_STABILIZATION_20261213.md).
+
+## 12. Overlap with pull request 52
+
+[Pull request 52](https://github.com/Kienda/Operix/pull/52) (`feat/document-designs`, `6b31d20`) is open and also
+lets companies design their invoices and receipts. It was read and compared, not changed or merged.
+
+| | Pull request 52 | Document Studio |
+| --- | --- | --- |
+| Purpose | One better-looking printed view | Templates, official PDF, stamps, control and limits |
+| Documents | Invoice, receipt; the new look also applies to the other existing printed types and blank forms | Quotation, pro forma, invoice, payment receipt |
+| Designs | 4 styles, 2 colors | 13 standard templates, editable section by section, with versions |
+| Paper | A4, A5, receipt, thermal | A4, A5, A6, DL, 80 mm, 58 mm, custom, several copies per sheet |
+| Only there | Up to 3 pictures, up to 3 company lines (site, surface), labour button, named signer, free signature labels, empty rows that fill the page | Stamps and signatures with rights and approval, establishment identity, numbering, voiding, Arabic documents, watermark, plan limits, GHT catalog |
+| Output | Browser printing only | PDF from the server, and browser printing |
+| Storage | `Organization.settings` and the invoice's own data. No migration | 11 tables. Migration needed |
+| What stays fixed after issuing | The values and the chosen design. The drawing is redone by the current code | The values and the exact drawing, protected by the database |
+| Older documents | Shown in the new "Carnet" look | Unchanged |
+| Amount in words | In the browser | On the server, stored in the document |
+
+**Amount in words.** Both versions were run on 12,666 amounts in GNF, USD and EUR, in French and English. They
+differ on 4, all whole millions or billions of euros in French: pull request 52 writes "Un million de euros"; the correct form is
+"Un million d’euros". GNF and USD amounts are identical.
+
+**Merging both as they are.** Git reports one conflict, in `src/pilot/screens/commercial.jsx`. There is also a
+problem Git does not report: once a company has saved its identity in Document Studio, the identity is edited only
+there. The design form of pull request 52 saves through the old route, so its changes would be refused, or
+appear saved but be dropped. The two must not be merged without fixing this.
+
+### Recommendation
+
+Keep **Document Studio as the single system**, because only it provides real PDFs, frozen documents, controlled
+stamps and signatures, and limits per plan. Bring in what pull request 52 does better:
+
+1. add its four styles (Carnet, Cadre, Sobre, Bandeau) as standard templates;
+2. add company lines, pictures, the named signer, free signature labels and page-filling rows to the template schema;
+3. keep one amount-in-words function, the server's;
+4. keep the "Documents & sales" preview for quick viewing, without a second design form;
+5. then close pull request 52.
+
+Steps 1 to 4 are not done; they would be the first work after this decision.
+
+**If better invoices are needed before Document Studio is approved**, pull request 52 can go first: it has no migration. In that
+case, Document Studio must afterwards convert the saved designs, print the company lines already stored
+in invoices, and remove the second design form.
+
+**This choice belongs to the owner.** Until it is made, only one of the two should be merged.

@@ -662,6 +662,13 @@ describe('Document Studio: numbering', () => {
     const payment = await pay((await invoice()).id, '10');
     const receipt = await issued(w.a.owner, draft('payment_receipt', payment));
     expect(receipt.number).toBe(`REC-${year}-000001`);
+    // Staff find the customer with the number printed on that receipt; another company does not.
+    const find = (actor: Actor) =>
+      ok(actor, 'GET', `/records/customers?search=${receipt.number}`).then((r: any) =>
+        r.data.map((c: any) => c.id),
+      );
+    expect(await find(w.a.owner)).toEqual([w.r.customerA]);
+    expect(await find(w.a.atlasAdmin)).toEqual([]);
   });
 });
 
