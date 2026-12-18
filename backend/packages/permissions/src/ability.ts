@@ -81,12 +81,12 @@ function isActive(override: PermissionOverride, now: Date): boolean {
 }
 
 /**
- * Reading one's own attendance comes with being staff, not with a particular
+ * Reading one's own attendance and issued paystubs comes with being staff, not with a particular
  * role, so roles already stored in company databases do not each need editing.
  * Module, plan and explicit deny rules still apply. Portal customers and
  * platform operators are not company staff and receive nothing here.
  */
-const STAFF_SELF_SERVICE: readonly string[] = ['attendance.view_own'];
+const STAFF_SELF_SERVICE: readonly string[] = ['attendance.view_own', 'payroll.view_own'];
 
 export function withStaffSelfService(role: {
   permissions: readonly string[];

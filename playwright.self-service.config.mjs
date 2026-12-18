@@ -1,7 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
-// Attendance is outside the live module ceiling; it is enabled here to test the page.
+// Attendance and payroll are outside the live module ceiling; they are enabled here to test the pages.
 process.env.OPERIX_BROWSER_MODULE_ALLOWLIST =
-  "core,crm,sales,projects,attendance";
+  "core,crm,sales,projects,attendance,payroll";
 export default defineConfig({
   testDir: "e2e",
   testMatch: "self-service.spec.mjs",

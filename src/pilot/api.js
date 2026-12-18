@@ -208,6 +208,18 @@ export const attendance = {
   /** Own shifts only; the API takes the person from the session. */
   myMonth: (month) => api(`/attendance/mine/month${qs({ month })}`),
 };
+export const payslips = {
+  /** Own issued paystubs only; the API takes the person from the session. */
+  mine: () => api("/payslips/mine"),
+  myOne: (id) => api(`/payslips/mine/${id}`),
+  list: (params) => api(`/payslips${qs(params)}`),
+  people: () => api("/payslips/people"),
+  get: (id) => api(`/payslips/${id}`),
+  create: (body) => post("/payslips", body),
+  update: (id, body) => api(`/payslips/${id}`, { method: "PUT", body }),
+  issue: (id) => post(`/payslips/${id}/issue`),
+  withdraw: (id, reason) => post(`/payslips/${id}/withdraw`, { reason }),
+};
 export const workspace = {
   dashboard: () => api("/workspace/dashboard"),
   search: (q) => api(`/workspace/search${qs({ q })}`),

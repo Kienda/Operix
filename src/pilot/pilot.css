@@ -223,6 +223,20 @@ h1, h2, h3 { font-family: var(--px-font-display); }
 .px-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-bottom: 16px; }
 .px-filters .px-field { min-width: 200px; }
 .px-month-nav { flex-wrap: nowrap; }
+.px-payslip { display: flex; flex-direction: column; gap: 12px; }
+.px-payslip h2 { font-size: 16px; margin: 8px 0 0; }
+.px-payslip .px-table th.px-num { text-align: right; }
+.px-payslip-head { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding-bottom: 12px; border-bottom: 2px solid var(--px-teal-ink); }
+.px-payslip-head div { display: flex; flex-direction: column; gap: 2px; }
+.px-payslip-head div:last-child { text-align: right; }
+.px-payslip-head span { color: var(--px-muted); }
+.px-payslip-foot { font-size: 12px; margin: 0; }
+.px-pay-line { grid-template-columns: minmax(0, 3fr) minmax(120px, 1.3fr) 44px; }
+@media (max-width: 760px) {
+  .px-pay-line { grid-template-columns: 1fr 44px; }
+  .px-pay-line .px-field:first-child { grid-column: 1 / -1; }
+  .px-payslip-head div:last-child { text-align: left; }
+}
 .px-checks { border: 1px solid var(--px-line); border-radius: 8px; padding: 10px 14px; display: flex; flex-direction: column; gap: 2px; margin: 0; }
 .px-checks legend { font-weight: 600; font-size: 14px; padding: 0 4px; }
 .px-checks label { min-height: 40px; display: flex; align-items: center; gap: 10px; }

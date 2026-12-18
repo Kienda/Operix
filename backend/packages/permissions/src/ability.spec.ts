@@ -185,9 +185,13 @@ describe('release RBAC matrix', () => {
 });
 
 describe('staff self-service baseline', () => {
-  it('lets every staff role read its own attendance without any other change', () => {
+  it('lets every staff role read its own attendance and pay without any other change', () => {
     const role = { permissions: ['invoices.view'], dataScope: 'all' };
-    expect(withStaffSelfService(role)).toEqual(['invoices.view', 'attendance.view_own']);
+    expect(withStaffSelfService(role)).toEqual([
+      'invoices.view',
+      'attendance.view_own',
+      'payroll.view_own',
+    ]);
   });
   it('gives nothing to portal customers or platform operators', () => {
     expect(withStaffSelfService({ permissions: ['portal.view'], dataScope: 'customer' })).toEqual([
