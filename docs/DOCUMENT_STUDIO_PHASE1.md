@@ -1,7 +1,7 @@
 # Operix Document Studio – Phase 1 report
 
 FR: **Documents personnalisés** · EN: **Document Studio**
-Branch `feat/document-studio`, up to date with `main` at `6da1bd5`. December 16, 2026.
+Branch `feat/document-studio`, up to date with `main` at `17490bc`. December 16, 2026.
 
 **Status: built and tested locally. Not merged, not migrated on any shared database, not deployed.**
 
@@ -160,7 +160,42 @@ Sample PDFs are in [`document-studio/samples`](document-studio/samples).
 
 ## 9. Test results
 
-@@RESULTS@@
+Run locally on December 17, 2026, on this branch with `main` at `17490bc` merged. GitHub's checks have not run,
+because the branch is not pushed.
+
+| Check | Result |
+| --- | --- |
+| Backend build, lint, format, types | Passed |
+| Unit tests | 242 of 242 (194 API, 44 permissions, 4 validation) |
+| `test:qa` (integration, roles, tenants) | 159 of 159 |
+| `test:launch`, platform part | 29 of 29 |
+| `test:launch`, Document Studio part | 24 of 24 |
+| `test:p0` (includes migration rehearsal) | 27 of 27 |
+| `test:e2e` (runs the same 27 tests as `test:p0`) | 27 of 27 |
+| `test:pilot` | 53 of 53 |
+| Multi-role migration, translations, public pricing, frontend build | Passed |
+| `npm audit` | 0 vulnerabilities |
+| Main browser suite | 38 of 38 |
+| Browser suites: commercial, launch, system | 2 of 2, 4 of 4, 3 of 3 |
+| Document Studio browser suite, under the production security policy | 11 of 11 |
+| API Docker image: PDFs rendered inside it, read-only and offline | 26 of 26 |
+
+The machine was overloaded during this run: Windows ran out of processes once, and Docker restarted once. Every
+check interrupted by this was run again; the results above are complete runs. In one run, the main browser suite
+failed 2 multi-role tests. They passed in the 3 runs that followed, alone and in the full suite. The cause was not found.
+
+**One instability is not explained.** Over 16 runs of the Document Studio browser suite on December 16, 14
+passed completely and 2 did not:
+
+- one run stopped after 4 of its 11 tests, without an error and with a success code;
+- one run failed because the page after sign-in did not appear within 5 seconds.
+
+Neither came back in the 12 runs that followed, 8 of them with detailed logging. The waiting time is now 10 seconds, as in the main
+browser suite, but this is not a proven fix. When reading the GitHub result, check that it says **11 passed**.
+
+**Not run:** the deployment tests in `deploy/tests`, the updated PostgreSQL image, the live site,
+physical printers, Safari and Firefox.
+
 
 ### Financial integrity
 
