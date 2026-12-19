@@ -20,6 +20,8 @@ const COMPANY_ROLES: Record<string, { needs?: string; multipleBranches?: boolean
   project_manager: { needs: 'projects.create' },
   branch_manager: { multipleBranches: true },
   auditor: {},
+  hr_manager: { needs: 'payroll.process' },
+  employee: { needs: 'payroll.view_own' },
 };
 
 export function companyRoleOffered(ctx: AuthContext, systemKey: string | null) {

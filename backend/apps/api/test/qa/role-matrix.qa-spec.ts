@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { getSystemRole } from '@operix/permissions';
+import { getSystemRole, withStaffSelfService } from '@operix/permissions';
 import { buildWorld, call, uid, writeEvidence, type Actor, type World } from './harness';
 
 /**
@@ -369,7 +369,8 @@ function probes(): Probe[] {
 
 /** Every tenant product is explicitly enabled in this QA world, including portal. */
 function catalogEffective(roleKey: string) {
-  return new Set(getSystemRole(roleKey)?.permissions ?? []);
+  const role = getSystemRole(roleKey);
+  return new Set(role ? withStaffSelfService(role) : []);
 }
 
 describe('Role capability matrix (catalog vs runtime)', () => {

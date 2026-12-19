@@ -6,6 +6,7 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Query,
   Req,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
@@ -16,6 +17,7 @@ import type { AuthenticatedRequest } from '../security/request-context';
 import { RequirePermissions } from '../security/permissions.decorator';
 import { assertBranch, recordWhere } from '../security/authorization';
 import { haversineDistanceMeters, isWithinGeofence } from '../security/geo.util';
+import { ownAttendanceShift, safeTimeZone } from './own-attendance';
 
 class GpsFixDto {
   @IsNumber() @Min(-90) @Max(90) latitude!: number;
@@ -293,6 +295,58 @@ export class AttendanceController {
       take: 50,
     });
     return this.enrich(r.auth.organizationId, records);
+  }
+
+  /**
+   * One calendar month of the signed-in person's own attendance.
+   *
+   * The owner always comes from the session: no user or employee ID is accepted.
+   * Branch scope is deliberately not applied, so moving to another branch does
+   * not hide someone's earlier shifts from them.
+   */
+  @RequirePermissions('attendance.view_own')
+  @Get('mine/month')
+  async myMonth(@Query('month') month: string | undefined, @Req() r: AuthenticatedRequest) {
+    if (!month || !/^20\d{2}-(0[1-9]|1[0-2])$/.test(month))
+      throw new BadRequestException('Month must use the YYYY-MM format');
+    const [year, index] = month.split('-').map(Number);
+    const DAY = 86_400_000;
+    const [records, organization] = await Promise.all([
+      this.db.businessRecord.findMany({
+        where: {
+          organizationId: r.auth.organizationId,
+          module: 'attendance',
+          type: 'shift',
+          createdBy: r.auth.userId,
+          archivedAt: null,
+          // One day either side covers every timezone; exact days are decided below.
+          createdAt: {
+            gte: new Date(Date.UTC(year, index - 1, 1) - DAY),
+            lt: new Date(Date.UTC(year, index, 1) + DAY),
+          },
+        },
+        include: { branch: { select: { name: true, timezone: true } } },
+        orderBy: { createdAt: 'desc' },
+      }),
+      this.db.organization.findUniqueOrThrow({
+        where: { id: r.auth.organizationId },
+        select: { timezone: true },
+      }),
+    ]);
+    const shifts = records
+      .map((record) =>
+        ownAttendanceShift(record, safeTimeZone(record.branch?.timezone, organization.timezone)),
+      )
+      .filter((shift) => shift.date.startsWith(month));
+    return {
+      month,
+      summary: {
+        days: new Set(shifts.map((shift) => shift.date)).size,
+        minutes: shifts.reduce((total, shift) => total + (shift.durationMinutes ?? 0), 0),
+        awaitingReview: shifts.filter((shift) => shift.review === 'pending').length,
+      },
+      shifts,
+    };
   }
 
   @RequirePermissions('attendance.view')

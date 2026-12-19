@@ -6,6 +6,7 @@ import {
   type DataScope,
   type ModuleKey,
   type PermissionOverride,
+  withStaffSelfService,
 } from '@operix/permissions';
 import type { AuthContext } from './request-context';
 import { config } from '../platform/config';
@@ -116,7 +117,9 @@ export async function resolveAuthorization(
       throw new ForbiddenException('Invalid membership identity');
   }
   const ability = buildAbility({
-    rolePermissions: membership.role?.permissions ?? [],
+    rolePermissions: membership.role
+      ? withStaffSelfService({ permissions: membership.role.permissions, dataScope })
+      : [],
     overrides: parseOverrides(membership.permissionOverrides),
     enabledModules,
     dataScope,
