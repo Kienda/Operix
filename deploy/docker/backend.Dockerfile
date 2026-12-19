@@ -16,9 +16,12 @@ COPY deploy/docker/copy-prisma.cjs /build/copy-prisma.cjs
 RUN node /build/copy-prisma.cjs
 
 FROM scratch AS runtime-packages
-ADD --checksum=sha256:5aa726009dd00e4b0f07cc78b8ed7310c02dd628e2cc093cd8d2af577538b88b https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/busybox-1.37.0-r32.apk /amd64/busybox.apk
-ADD --checksum=sha256:d07c503fd58968b3246c37a03084f053e58aaa81e7317a89983e603e93c30b8b https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/busybox-binsh-1.37.0-r32.apk /amd64/busybox-binsh.apk
-ADD --checksum=sha256:4e3079af6bfb7ff406283fca446100744543defdbae4baa61b1787028e4d7739 https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/ssl_client-1.37.0-r32.apk /amd64/ssl_client.apk
+# busybox/busybox-binsh/ssl_client differ by architecture only because Alpine has not yet
+# published 1.37.0-r35 for aarch64 (checked 2026-12-19; x86_64 r32 was withdrawn). Realign
+# aarch64 to r35, and drop the per-architecture checks below, once it appears.
+ADD --checksum=sha256:a3b1ce37f7196f6996a01815b530cbabbef2240880d453302b5a6e5bc9f24dc2 https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/busybox-1.37.0-r35.apk /amd64/busybox.apk
+ADD --checksum=sha256:be137b9cc3e728ce2535d1f32eaeb7700865e7595562c61a2962913e21bf7b6e https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/busybox-binsh-1.37.0-r35.apk /amd64/busybox-binsh.apk
+ADD --checksum=sha256:80d68aab6e9dbab419e3c0b1db4ad09ba3bd383fcb70661508fc2f1a2625bbcf https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/ssl_client-1.37.0-r35.apk /amd64/ssl_client.apk
 ADD --checksum=sha256:4d83ddbbfb98473a7a203abcef0388a1ded210d9e08d9605cc3efb1f5904c817 https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/libcrypto3-3.5.10-r0.apk /amd64/libcrypto3.apk
 ADD --checksum=sha256:f854b75592662f5cf4057386deda2af70b88cf24c688ab516c45bb08039534a4 https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/libssl3-3.5.10-r0.apk /amd64/libssl3.apk
 ADD --checksum=sha256:eaeb4010d202044699cf0d58dcf4359bc05091d30cc32f1697daa984a7ec1d00 https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/busybox-1.37.0-r32.apk /arm64/busybox.apk
@@ -35,13 +38,13 @@ ADD --checksum=sha256:48f49e5943321632c10d331fe6b27e4e5340df1573f5ee3a42fbe37b63
 FROM node:26-alpine3.24@sha256:5ad993aa6dbdfde1ee44f2e9d3cfba127e9985815965d4269b7ade77b54a8392 AS base
 ARG TARGETARCH
 RUN --network=none --mount=from=runtime-packages,target=/packages,readonly \
-    case "$TARGETARCH" in amd64|arm64) ;; *) exit 1;; esac \
+    case "$TARGETARCH" in amd64) bb=r35;; arm64) bb=r32;; *) exit 1;; esac \
     && apk info -v | sort > /tmp/packages.before \
     && apk add --no-cache --no-network "/packages/$TARGETARCH/busybox.apk" "/packages/$TARGETARCH/busybox-binsh.apk" "/packages/$TARGETARCH/ssl_client.apk" "/packages/$TARGETARCH/libcrypto3.apk" "/packages/$TARGETARCH/libssl3.apk" \
-    && apk info -v | sed -e 's/^busybox-1\.37\.0-r32$/busybox-1.37.0-r31/' -e 's/^busybox-binsh-1\.37\.0-r32$/busybox-binsh-1.37.0-r31/' -e 's/^ssl_client-1\.37\.0-r32$/ssl_client-1.37.0-r31/' -e 's/^libcrypto3-3\.5\.10-r0$/libcrypto3-3.5.9-r0/' -e 's/^libssl3-3\.5\.10-r0$/libssl3-3.5.9-r0/' | sort | cmp - /tmp/packages.before \
-    && apk info -v | grep -qx 'busybox-1.37.0-r32' \
-    && apk info -v | grep -qx 'busybox-binsh-1.37.0-r32' \
-    && apk info -v | grep -qx 'ssl_client-1.37.0-r32' \
+    && apk info -v | sed -e "s/^busybox-1\.37\.0-$bb\$/busybox-1.37.0-r31/" -e "s/^busybox-binsh-1\.37\.0-$bb\$/busybox-binsh-1.37.0-r31/" -e "s/^ssl_client-1\.37\.0-$bb\$/ssl_client-1.37.0-r31/" -e 's/^libcrypto3-3\.5\.10-r0$/libcrypto3-3.5.9-r0/' -e 's/^libssl3-3\.5\.10-r0$/libssl3-3.5.9-r0/' | sort | cmp - /tmp/packages.before \
+    && apk info -v | grep -qx "busybox-1.37.0-$bb" \
+    && apk info -v | grep -qx "busybox-binsh-1.37.0-$bb" \
+    && apk info -v | grep -qx "ssl_client-1.37.0-$bb" \
     && apk info -v | grep -qx 'libcrypto3-3.5.10-r0' \
     && apk info -v | grep -qx 'libssl3-3.5.10-r0' \
     && rm /tmp/packages.before \

@@ -22,7 +22,8 @@ source identity and dependency checksum. [Dockerfile](docker/support.Dockerfile)
   database. A pinned Go 1.27.5 compiler replaces the vulnerable Go 1.24.6 runtime.
   Binary symbols/build metadata remain available to vulnerability scanners.
 - PostgreSQL also replaces only busybox, busybox-binsh and ssl_client (1.37.0-r31 to
-  r32), libcrypto3/libssl3 (3.5.9-r0 to 3.5.10-r0) and libxml2 (2.13.9-r2 to r5).
+  r35 on amd64, r32 on arm64 until Alpine publishes r35 for aarch64), libcrypto3/libssl3
+  (3.5.9-r0 to 3.5.10-r0) and libxml2 (2.13.9-r2 to r5).
 - Redis uses official 7.4.12 Alpine 3.21 by immutable digest; its server binary,
   entrypoint, UID/GID and persistence layout are upstream's. The base already ships
   libcrypto3/libssl3 3.3.7-r2. Only busybox, busybox-binsh and ssl_client change
