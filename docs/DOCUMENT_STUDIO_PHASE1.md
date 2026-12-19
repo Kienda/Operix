@@ -252,7 +252,7 @@ templates contain no company data. A shared link opens one document, and stops w
 3. **Check the encryption key.** Logos, stamps and signatures use a key derived from
    `OPERIX_PAYMENT_EVIDENCE_KEY`, which `main` already supplies to the API. Without it, uploads are refused.
    If it is lost or replaced, stored images cannot be read: keep it in the encrypted backup procedure.
-4. **Close pull request 52.** The owner chose Document Studio; closing it is left to them.
+4. **One document system:** done. The owner chose Document Studio and pull request 52 was closed on December 19, 2026.
 5. **Approve the merge.** Every push to `main` publishes and deploys once the checks pass, so merging is a
    deployment. The release order is correct for this change: migration first, then the API and the screens together.
 6. The open items of the launch itself (deployment approval, API host routing, disabled worker) are unchanged
@@ -260,8 +260,8 @@ templates contain no company data. A shared link opens one document, and stops w
 
 ## 12. Overlap with pull request 52
 
-[Pull request 52](https://github.com/Kienda/Operix/pull/52) (`feat/document-designs`, `6b31d20`) is open and also
-lets companies design their invoices and receipts. It was read and compared, not changed or merged.
+[Pull request 52](https://github.com/Kienda/Operix/pull/52) (`feat/document-designs`, `6b31d20`) also
+lets companies design their invoices and receipts. It was read and compared, not changed or merged, and was closed on December 19, 2026.
 
 | | Pull request 52 | Document Studio |
 | --- | --- | --- |
@@ -304,5 +304,5 @@ stamps and signatures, and limits per plan. Bring in what pull request 52 does b
 3. the server's amount in words is the only one, since pull request 52 is not merged;
 4. the "Documents & sales" preview is unchanged and has no second design form.
 
-Not brought over: pull request 52's labour button. Step 5, closing pull request 52, is left to the owner.
+Not brought over: pull request 52's labour button. Step 5 is done: pull request 52 was closed on December 19, 2026, at the owner's request. Its branch was kept.
 
