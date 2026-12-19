@@ -258,7 +258,7 @@ describe('Document Studio: uploaded images', () => {
 describe('Document Studio: templates', () => {
   it('duplicates, saves, publishes, versions, restores and archives', async () => {
     const list = await ok(w.a.owner, 'GET', `${root}/templates`);
-    expect(list.standard.length).toBe(13);
+    expect(list.standard.length).toBe(21);
     const created = await ok(w.a.owner, 'POST', `${root}/templates`, {
       sourceKey: 'std:invoice-modern',
       name: 'Own invoice',
@@ -476,6 +476,93 @@ describe('Document Studio: issuing', () => {
         .commercialName;
     expect(await name(here.id)).toBe('Agence Kaloum');
     expect(await name(there.id)).toBe('Renamed company');
+  });
+});
+
+describe('Document Studio: company lines and pictures', () => {
+  it('keeps pictures in the identity, managed like the logo', async () => {
+    expect(
+      await status(w.a.accountant, 'POST', `${root}/assets`, { type: 'PHOTO', name: 'x' }),
+    ).toBe(403);
+    const photo = await asset(w.a.owner, 'PHOTO');
+    const logo = await asset(w.a.owner, 'LOGO');
+    const foreign = await asset(w.a.atlasAdmin, 'PHOTO');
+    for (const photoAssetIds of [[logo], [foreign], [photo, photo], [randomUUID()]])
+      expect((await saveBrand(w.a.owner, { photoAssetIds })).status).toBe(400);
+    expect((await saveBrand(w.a.owner, { photoAssetIds: [photo] })).status).toBe(200);
+    // Everyone who issues documents sees the pictures; no right or approval is involved.
+    const rows = await ok(w.a.sales, 'GET', `${root}/assets`);
+    expect(rows.map((r: any) => r.id)).toContain(photo);
+    expect(await status(w.a.owner, 'PUT', `${root}/assets/${photo}/grants`, { userIds: [] })).toBe(
+      400,
+    );
+  });
+  it('prints typed lines and pictures, freezes them and leaves every ledger untouched', async () => {
+    const created = await ok(w.a.owner, 'POST', `${root}/templates`, {
+      sourceKey: 'std:invoice-carnet',
+      name: 'Works invoice',
+    });
+    const path = `${root}/templates/${created.id}`;
+    const d = created.draft;
+    const blocks = [
+      d.blocks[0],
+      { type: 'photos', heightMm: 20 },
+      { type: 'fields', labels: ['Chantier', 'Surface'] },
+      ...d.blocks.slice(1),
+    ];
+    await ok(w.a.owner, 'PUT', path, {
+      name: 'Works invoice',
+      revision: 1,
+      layout: { ...d, blocks },
+    });
+    await ok(w.a.owner, 'POST', `${path}/publish`);
+    const inv = await invoice();
+    const fields = [
+      { label: 'Chantier', value: 'Immeuble Exemple' },
+      { label: 'Surface', value: '240 m²' },
+    ];
+    const preview = await ok(w.a.owner, 'POST', `${root}/documents/preview`, {
+      kind: 'invoice',
+      sourceId: inv.id,
+      templateKey: created.id,
+      fields,
+    });
+    expect(preview.fieldLabels).toEqual(['Chantier', 'Surface']);
+    expect(printed(preview)).toContain('Chantier:ImmeubleExemple');
+    // Lines cannot carry more than text, nor exist without the template's captions.
+    const bad = (extra: object) =>
+      issue(w.a.owner, draft('invoice', inv.id, { templateKey: created.id, ...extra }));
+    expect((await bad({ fields: [{ label: 'Chantier', value: 'x', total: '1' }] })).status).toBe(
+      400,
+    );
+    expect((await bad({ fields: [{ label: 'Chantier', value: 'a\nb' }] })).status).toBe(400);
+    expect(
+      (
+        await issue(
+          w.a.owner,
+          draft('invoice', inv.id, { templateKey: 'std:invoice-classic', fields }),
+        )
+      ).status,
+    ).toBe(400);
+    const before = await ledger();
+    const body = draft('invoice', inv.id, { templateKey: created.id, fields });
+    const document = await issued(w.a.owner, body);
+    expect(await ledger()).toBe(before);
+    const row = await db().issuedDocument.findUniqueOrThrow({ where: { id: document.id } });
+    const snapshot = row.snapshot as any;
+    expect(snapshot.data.fields).toEqual(fields);
+    expect(snapshot.images.photo1).toBeTruthy();
+    const opened = await ok(w.a.owner, 'GET', `${root}/documents/${document.id}`);
+    expect(printed(opened)).toContain('Surface:240m²');
+    expect(operations(opened).some((o) => o.src === 'photo1')).toBe(true);
+    // Same request, other lines: refused rather than silently issued twice.
+    expect(
+      (await issue(w.a.owner, { ...body, fields: [{ label: 'Chantier', value: 'Autre' }] })).status,
+    ).toBe(409);
+    // Removing the picture later changes nothing already issued.
+    expect((await saveBrand(w.a.owner, { photoAssetIds: [] })).status).toBe(200);
+    const again = await ok(w.a.owner, 'GET', `${root}/documents/${document.id}`);
+    expect(again.pages).toEqual(opened.pages);
   });
 });
 

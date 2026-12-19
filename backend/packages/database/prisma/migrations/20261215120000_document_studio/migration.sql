@@ -285,7 +285,7 @@ CREATE UNIQUE INDEX "DocumentNumberScheme_company_kind_key" ON "DocumentNumberSc
 CREATE UNIQUE INDEX "IssuedDocument_active_source_key" ON "IssuedDocument"("organizationId","kind","sourceId") WHERE "status"='ISSUED';
 CREATE UNIQUE INDEX "DocumentAssetUse_open_request_key" ON "DocumentAssetUse"("assetId","kind","sourceId","requestedBy") WHERE "status" IN ('PENDING','APPROVED');
 
-ALTER TABLE "DocumentAsset" ADD CONSTRAINT "DocumentAsset_check" CHECK ("type" IN ('LOGO','STAMP','SIGNATURE') AND "status" IN ('ACTIVE','INACTIVE','REVOKED') AND "currentVersion">=0);
+ALTER TABLE "DocumentAsset" ADD CONSTRAINT "DocumentAsset_check" CHECK ("type" IN ('LOGO','PHOTO','STAMP','SIGNATURE') AND "status" IN ('ACTIVE','INACTIVE','REVOKED') AND "currentVersion">=0);
 ALTER TABLE "DocumentAssetVersion" ADD CONSTRAINT "DocumentAssetVersion_check" CHECK ("mimeType" IN ('image/png','image/jpeg') AND "width">0 AND "height">0 AND octet_length("iv")=12 AND octet_length("tag")=16 AND octet_length("ciphertext")<=512000);
 ALTER TABLE "DocumentAssetUse" ADD CONSTRAINT "DocumentAssetUse_check" CHECK (
   "status" IN ('PENDING','APPROVED','REJECTED','USED')

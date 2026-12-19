@@ -42,6 +42,8 @@ export const PAYMENT_OPTIONS = [
   'merchant_code',
   'card',
 ] as const;
+export const MAX_FIELDS = 3;
+export const MAX_PHOTOS = 3;
 export const SIGNATORIES = [
   'manager',
   'director',
@@ -78,7 +80,19 @@ const block = z.discriminatedUnion('type', [
     type: z.literal('items'),
     style: z.enum(['grid', 'lines', 'banded']),
     columns: z.array(column).min(2).max(ITEM_COLUMNS.length),
+    /** Empty ruled lines down to the end of the page, as on a printed pad. */
+    fill: z.boolean().optional(),
   }),
+  /** The company's own lines, such as a building site or a surface; filled in when issuing. */
+  z.strictObject({
+    type: z.literal('fields'),
+    labels: z
+      .array(line(40).refine((v) => v.trim() !== '', { message: 'A line needs a caption' }))
+      .min(1)
+      .max(MAX_FIELDS),
+  }),
+  /** The company's pictures, side by side. */
+  z.strictObject({ type: z.literal('photos'), heightMm: z.number().min(12).max(45) }),
   z.strictObject({ type: z.literal('totals'), style: z.enum(['right', 'full']) }),
   z.strictObject({ type: z.literal('amountWords'), style: z.enum(['line', 'box']) }),
   z.strictObject({
@@ -102,6 +116,11 @@ const block = z.discriminatedUnion('type', [
     right: z.enum(SIGNATORIES).nullable(),
     stamp: z.enum(['left', 'center', 'right']),
     signature: z.enum(['left', 'right']),
+    /** Own captions and printed names, replacing the standard role captions. */
+    leftLabel: line(60).optional(),
+    rightLabel: line(60).optional(),
+    leftName: line(80).optional(),
+    rightName: line(80).optional(),
   }),
   z.strictObject({ type: z.literal('spacer'), mm: z.number().min(2).max(40) }),
 ]);
@@ -163,7 +182,7 @@ const FORBIDDEN: Record<StudioKind, LayoutBlock['type'][]> = {
   quotation: ['receipt', 'paymentMethods'],
   proforma: ['receipt', 'paymentMethods'],
   invoice: ['receipt'],
-  payment_receipt: ['items', 'totals', 'customer', 'amountWords'],
+  payment_receipt: ['items', 'totals', 'customer', 'amountWords', 'fields'],
 };
 
 function invalid(message: string): never {
@@ -210,9 +229,14 @@ export function parseLayout(kind: StudioKind, raw: unknown): Layout {
       invalid(`the "${type}" section can only appear once`);
   }
   for (const b of value.blocks) {
+    if (b.type === 'fields') {
+      const captions = b.labels.map((t) => t.trim().toLocaleLowerCase('fr'));
+      if (new Set(captions).size !== captions.length) invalid('each line needs its own caption');
+    }
     if (b.type !== 'items') continue;
     const keys = b.columns.map((c) => c.key);
     if (new Set(keys).size !== keys.length) invalid('a column can only appear once');
+    if (b.fill && thermal) invalid('a till roll has no page to fill');
     for (const key of ['description', 'lineTotal'] as const)
       if (!keys.includes(key)) invalid(`the "${key}" column is required`);
     if (b.columns.some((c) => c.label && !RENAMABLE_COLUMNS.includes(c.key)))
@@ -283,6 +307,8 @@ const brand = z.strictObject({
   language: z.enum(DOCUMENT_LANGUAGES),
   logoAssetId: z.uuid().nullable(),
   secondaryLogoAssetId: z.uuid().nullable(),
+  /** Identities saved before pictures existed have none. */
+  photoAssetIds: z.array(z.uuid()).max(MAX_PHOTOS).default([]),
 });
 export type Brand = z.infer<typeof brand>;
 export const EMPTY_BRAND: Brand = {
@@ -310,9 +336,32 @@ export const EMPTY_BRAND: Brand = {
   language: 'fr',
   logoAssetId: null,
   secondaryLogoAssetId: null,
+  photoAssetIds: [],
 };
 export function parseBrand(raw: unknown): Brand {
   const result = brand.safeParse(raw);
   if (!result.success) fail('Invalid company identity', result.error);
   return result.data;
+}
+
+export type FieldValue = { label: string; value: string };
+const fieldValues = z.array(z.strictObject({ label: line(40), value: line(200) })).max(MAX_FIELDS);
+/**
+ * The values typed for the template's own lines. Captions must be the template's, in order;
+ * an empty value prints an empty line. Nothing here can change an amount.
+ */
+export function parseFieldValues(layout: Layout, raw: unknown): FieldValue[] {
+  const block = layout.blocks.find((b) => b.type === 'fields');
+  const result = fieldValues.safeParse(raw ?? []);
+  if (!result.success) fail('Invalid document lines', result.error);
+  const given = result.data;
+  if (!block) {
+    if (given.some((f) => f.value.trim()))
+      throw new BadRequestException('This template has no lines of its own');
+    return [];
+  }
+  return block.labels.map((label) => ({
+    label,
+    value: (given.find((f) => f.label === label)?.value ?? '').trim(),
+  }));
 }

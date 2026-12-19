@@ -311,7 +311,97 @@ export const STANDARD_TEMPLATES: StandardTemplate[] = [
       header: { logo: 'center', logoMm: 16 },
     }),
   },
+  ...padStyles(),
 ];
+
+/**
+ * Four looks for invoices and receipts, inspired by the receipt books and invoice pads used
+ * in Guinea: Carnet (a pad, ruled to the bottom), Cadre (framed), Sobre (plain) and Bandeau
+ * (coloured band). They hold no company data either.
+ */
+function padStyles(): StandardTemplate[] {
+  const looks = {
+    carnet: {
+      name: ['Carnet', 'Pad'],
+      overrides: {
+        theme: { border: 'none', density: 'normal' },
+        header: { style: 'classic', logo: 'left' },
+        title: { style: 'band', align: 'center' },
+      },
+      items: 'grid',
+      fill: true,
+    },
+    cadre: {
+      name: ['Cadre', 'Frame'],
+      overrides: {
+        theme: { border: 'rounded', density: 'normal', font: 'serif' },
+        header: { style: 'centered', logo: 'center' },
+        title: { style: 'underlined', align: 'center' },
+      },
+      items: 'grid',
+      fill: true,
+    },
+    sobre: {
+      name: ['Sobre', 'Plain'],
+      overrides: {
+        theme: { border: 'none', density: 'relaxed', font: 'modern' },
+        header: { style: 'classic', logo: 'right' },
+        title: { style: 'plain', align: 'left' },
+      },
+      items: 'lines',
+      fill: false,
+    },
+    bandeau: {
+      name: ['Bandeau', 'Band'],
+      overrides: {
+        theme: { border: 'none', density: 'normal' },
+        header: { style: 'boxed', logo: 'center' },
+        title: { style: 'band', align: 'left' },
+      },
+      items: 'banded',
+      fill: false,
+    },
+  } as const;
+  const sign = (right: 'director' | 'cashier'): LayoutBlock => ({
+    type: 'signatures',
+    left: 'client',
+    right,
+    stamp: 'right',
+    signature: 'right',
+  });
+  return Object.entries(looks).flatMap(([key, look]) => [
+    {
+      key: `std:invoice-${key}`,
+      kind: 'invoice' as const,
+      version: 1,
+      name: { fr: `Facture ${look.name[0]}`, en: `${look.name[1]} invoice` },
+      industries: ['general', 'commerce', 'retail', 'construction', 'services'] as Industry[],
+      layout: make(
+        [
+          meta('boxes'),
+          customer('lines'),
+          { ...items(look.items), ...(look.fill ? { fill: true } : {}) },
+          totals(),
+          words(key === 'sobre' ? 'line' : 'box'),
+          sign('director'),
+        ],
+        look.overrides,
+      ),
+    },
+    {
+      key: `std:receipt-${key}`,
+      kind: 'payment_receipt' as const,
+      version: 1,
+      name: { fr: `Reçu ${look.name[0]}`, en: `${look.name[1]} receipt` },
+      industries: ['general', 'commerce', 'retail', 'services', 'association'] as Industry[],
+      layout: make([meta('boxes'), receipt('lines'), methods, sign('cashier')], {
+        ...look.overrides,
+        page: { format: 'A5', marginMm: 9 },
+        footer: { showTerms: false, showPageNumbers: false },
+      }),
+    },
+  ]);
+}
 
 /** Invented values used by previews. Never replaced by real customer records. */
 export const SAMPLE_BRAND: Brand = {

@@ -516,7 +516,7 @@ function EditTemplate({ id, data }) {
 }
 
 // --------------------------------------------------------------- identity
-function LogoField({ label, value, onChange }) {
+function LogoField({ label, value, onChange, type = "LOGO" }) {
   const [url, setUrl] = useState(""),
     action = useAction();
   useEffect(() => {
@@ -550,7 +550,7 @@ function LogoField({ label, value, onChange }) {
               action.run(async () => {
                 const image = await preparePng(file);
                 // A new logo is a new asset: nothing changes until the identity is saved.
-                const asset = await post(`${ROOT}/assets`, { type: "LOGO", name: label });
+                const asset = await post(`${ROOT}/assets`, { type, name: label });
                 await uploadImage(asset.id, image);
                 onChange(asset.id);
               });
@@ -665,6 +665,30 @@ function IdentityForm({ branchId, current, removable, onSaved }) {
             value={brand.secondaryLogoAssetId}
             onChange={set("secondaryLogoAssetId")}
           />
+          <fieldset className="ds-photos">
+            <legend>{dt("photos")}</legend>
+            {/* Saved pictures, then one free slot while fewer than three are chosen. */}
+            {[...brand.photoAssetIds, ...(brand.photoAssetIds.length < 3 ? [null] : [])].map(
+              (id, i) => (
+                <LogoField
+                  key={id ?? "new"}
+                  type="PHOTO"
+                  label={dt("photoN", { n: i + 1 })}
+                  value={id}
+                  onChange={(next) =>
+                    set("photoAssetIds")(
+                      next
+                        ? id
+                          ? brand.photoAssetIds.map((p) => (p === id ? next : p))
+                          : [...brand.photoAssetIds, next]
+                        : brand.photoAssetIds.filter((p) => p !== id),
+                    )
+                  }
+                />
+              ),
+            )}
+            <small className="px-muted">{dt("photosIdentityHint")}</small>
+          </fieldset>
           <div className="ds-pair">
             {["primaryColor", "secondaryColor"].map((key) => (
               <label className="ds-color" key={key}>
@@ -1263,17 +1287,35 @@ function Compose({ session, data, kind, sourceId }) {
     [signatureId, setSignature] = useState(""),
     // One identifier per attempt: a retry after a network failure cannot issue twice.
     [requestId, setRequestId] = useState(() => crypto.randomUUID()),
-    [approval, setApproval] = useState(false);
-  const draft = {
+    [approval, setApproval] = useState(false),
+    [values, setValues] = useState({}),
+    [shown, setShown] = useState({});
+  // The preview follows the typed lines once typing pauses.
+  useEffect(() => {
+    const timer = setTimeout(() => setShown(values), 400);
+    return () => clearTimeout(timer);
+  }, [values]);
+  const lines = (typed) =>
+    Object.entries(typed)
+      .filter(([, value]) => value.trim())
+      .map(([label, value]) => ({ label, value }));
+  const draft = (typed) => ({
     kind,
     sourceId,
     ...(templateKey ? { templateKey } : {}),
     ...(language ? { language } : {}),
-  };
+    ...(lines(typed).length ? { fields: lines(typed) } : {}),
+  });
   const preview = useResource(
-    () => post(`${ROOT}/documents/preview`, draft),
-    [templateKey, language],
+    () => post(`${ROOT}/documents/preview`, draft(shown)),
+    [templateKey, language, JSON.stringify(shown)],
   );
+  // Kept while the next preview loads, so that typing never loses its place.
+  const [last, setLast] = useState(null);
+  useEffect(() => {
+    if (preview.data) setLast(preview.data);
+  }, [preview.data]);
+  const fieldLabels = last?.fieldLabels ?? [];
   const action = useAction();
   const renew = (set) => (value) => {
     set(value);
@@ -1285,7 +1327,7 @@ function Compose({ session, data, kind, sourceId }) {
     action.run(async () => {
       try {
         const document = await post(`${ROOT}/documents`, {
-          ...draft,
+          ...draft(values),
           requestId,
           ...(stampId ? { stampId } : {}),
           ...(signatureId ? { signatureId } : {}),
@@ -1319,7 +1361,12 @@ function Compose({ session, data, kind, sourceId }) {
                   <Pick
                     label={dt("template")}
                     value={templateKey || preview.data?.templateKey}
-                    onChange={renew(setTemplate)}
+                    onChange={(v) => {
+                      // Another template asks for other lines.
+                      setValues({});
+                      setShown({});
+                      renew(setTemplate)(v);
+                    }}
                     options={templates}
                   />
                   <Pick
@@ -1328,6 +1375,22 @@ function Compose({ session, data, kind, sourceId }) {
                     onChange={renew(setLanguage)}
                     options={options("lang", LANGUAGES)}
                   />
+                  {fieldLabels.length > 0 && (
+                    <fieldset className="ds-photos">
+                      <legend>{dt("documentLines")}</legend>
+                      {fieldLabels.map((label) => (
+                        <Entry
+                          key={label}
+                          label={label}
+                          maxLength={200}
+                          value={values[label] ?? ""}
+                          onChange={(v) => {
+                            renew(setValues)({ ...values, [label]: v });
+                          }}
+                        />
+                      ))}
+                    </fieldset>
+                  )}
                   {has(session, "documents.stamps.apply") && pick("STAMP").length > 0 && (
                     <Pick
                       label={dt("STAMP")}
@@ -1363,7 +1426,10 @@ function Compose({ session, data, kind, sourceId }) {
                     <button
                       type="button"
                       className="px-btn px-btn-primary"
-                      disabled={action.busy || !preview.data}
+                      // What is issued is what the preview shows.
+                      disabled={
+                        action.busy || !preview.data || JSON.stringify(values) !== JSON.stringify(shown)
+                      }
                       onClick={issue}
                     >
                       {dt("issue")}
@@ -1376,9 +1442,13 @@ function Compose({ session, data, kind, sourceId }) {
         </section>
         <section className="ds-editor-preview" aria-label={dt("preview")}>
           <small className="px-muted">{dt("specimenHint")}</small>
-          <StateView resource={preview}>
-            {(drawn) => <Pages document={drawn} label={dt(`kind.${kind}`)} />}
-          </StateView>
+          {last && !preview.error ? (
+            <Pages document={preview.data ?? last} label={dt(`kind.${kind}`)} />
+          ) : (
+            <StateView resource={preview}>
+              {(drawn) => <Pages document={drawn} label={dt(`kind.${kind}`)} />}
+            </StateView>
+          )}
         </section>
       </div>
     </div>

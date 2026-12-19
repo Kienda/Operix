@@ -166,20 +166,28 @@ export class StudioService {
         if (!(await this.policy(tx, ctx)).establishmentBranding)
           throw new ForbiddenException('Establishment identities are not included in your plan');
       }
-      for (const id of [brand.logoAssetId, brand.secondaryLogoAssetId])
+      if (new Set(brand.photoAssetIds).size !== brand.photoAssetIds.length)
+        throw new BadRequestException('Each picture can only be used once');
+      for (const [type, id] of [
+        ['LOGO', brand.logoAssetId],
+        ['LOGO', brand.secondaryLogoAssetId],
+        ...brand.photoAssetIds.map((id) => ['PHOTO', id] as const),
+      ] as const)
         if (
           id &&
           !(await tx.documentAsset.findFirst({
             where: {
               id,
               organizationId: ctx.organizationId,
-              type: 'LOGO',
+              type,
               status: 'ACTIVE',
               currentVersion: { gt: 0 },
             },
           }))
         )
-          throw new BadRequestException('Select an uploaded logo');
+          throw new BadRequestException(
+            type === 'LOGO' ? 'Select an uploaded logo' : 'Select an uploaded picture',
+          );
       const current = await tx.brandProfile.findFirst({
         where: { organizationId: ctx.organizationId, branchId },
       });

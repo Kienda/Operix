@@ -19,12 +19,14 @@ const REQUIRED = {
   invoice: SALE_REQUIRED,
   payment_receipt: ["meta", "receipt"],
 };
+const SALE_EXTRAS = ["fields", "photos", "amountWords", "bank", "note", "signatures", "spacer"];
 const OPTIONAL = {
-  quotation: ["amountWords", "bank", "note", "signatures", "spacer"],
-  proforma: ["amountWords", "bank", "note", "signatures", "spacer"],
-  invoice: ["amountWords", "paymentMethods", "bank", "note", "signatures", "spacer"],
-  payment_receipt: ["paymentMethods", "bank", "note", "signatures", "spacer"],
+  quotation: SALE_EXTRAS,
+  proforma: SALE_EXTRAS,
+  invoice: [...SALE_EXTRAS, "paymentMethods"],
+  payment_receipt: ["photos", "paymentMethods", "bank", "note", "signatures", "spacer"],
 };
+const MAX_FIELDS = 3;
 const NEW_BLOCK = {
   amountWords: { style: "line" },
   paymentMethods: { options: ["cash", "orange_money", "cheque"] },
@@ -32,6 +34,17 @@ const NEW_BLOCK = {
   note: { text: "", style: "plain" },
   signatures: { left: "client", right: "manager", stamp: "center", signature: "right" },
   spacer: { mm: 5 },
+  photos: { heightMm: 22 },
+};
+/** Built when added, so that the caption is in the language of the screen. */
+const newBlock = (type) =>
+  type === "fields"
+    ? { type, labels: [dt("fieldDefault")] }
+    : { type, ...structuredClone(NEW_BLOCK[type]) };
+/** An empty optional text is left out rather than stored. */
+const withText = (block, key, value) => {
+  const { [key]: _old, ...rest } = block;
+  return value ? { ...rest, [key]: value } : rest;
 };
 const STYLES = {
   meta: ["line", "boxes"],
@@ -125,7 +138,7 @@ const NumberEntry = ({ label, value, onChange, ...props }) => {
   );
 };
 
-function BlockFields({ block, change, advanced }) {
+function BlockFields({ block, change, advanced, thermal }) {
   const set = (key, value) => change({ ...block, [key]: value });
   return (
     <>
@@ -166,6 +179,13 @@ function BlockFields({ block, change, advanced }) {
             options={options("column", COLUMNS)}
           />
           <small className="px-muted">{dt("columnsHint")}</small>
+          {!thermal && (
+            <Toggle
+              label={dt("fillRows")}
+              checked={!!block.fill}
+              onChange={(on) => change(withText(block, "fill", on))}
+            />
+          )}
           {advanced &&
             block.columns
               .filter((c) => RENAMABLE.includes(c.key))
@@ -208,6 +228,61 @@ function BlockFields({ block, change, advanced }) {
           onChange={(v) => set("text", v)}
         />
       )}
+      {block.type === "fields" && (
+        <>
+          {block.labels.map((caption, i) => (
+            <div className="ds-row ds-field-row" key={i}>
+              <div className="ds-grow">
+                <Entry
+                  label={dt("fieldCaption", { n: i + 1 })}
+                  maxLength={40}
+                  required
+                  value={caption}
+                  onChange={(v) =>
+                    set(
+                      "labels",
+                      block.labels.map((c, n) => (n === i ? v : c)),
+                    )
+                  }
+                />
+              </div>
+              {block.labels.length > 1 && (
+                <button
+                  type="button"
+                  className="px-icon-btn"
+                  aria-label={dt("removeField", { n: i + 1 })}
+                  onClick={() =>
+                    set(
+                      "labels",
+                      block.labels.filter((_, n) => n !== i),
+                    )
+                  }
+                >
+                  <Trash2 aria-hidden="true" />
+                </button>
+              )}
+            </div>
+          ))}
+          {block.labels.length < MAX_FIELDS && (
+            <div>
+              <Button onClick={() => set("labels", [...block.labels, ""])}>{dt("addField")}</Button>
+            </div>
+          )}
+          <small className="px-muted">{dt("fieldsHint")}</small>
+        </>
+      )}
+      {block.type === "photos" && (
+        <>
+          <NumberEntry
+            label={dt("photoHeight")}
+            min={12}
+            max={45}
+            value={block.heightMm}
+            onChange={(v) => set("heightMm", v)}
+          />
+          <small className="px-muted">{dt("photosHint")}</small>
+        </>
+      )}
       {block.type === "spacer" && (
         <NumberEntry
           label={dt("spacerMm")}
@@ -240,6 +315,26 @@ function BlockFields({ block, change, advanced }) {
             onChange={(v) => set("signature", v)}
             options={options("align", ["left", "right"])}
           />
+          {["left", "right"].flatMap((side) =>
+            block[side]
+              ? [
+                  <Entry
+                    key={`${side}Label`}
+                    label={dt(`${side}Label`)}
+                    maxLength={60}
+                    value={block[`${side}Label`] ?? ""}
+                    onChange={(v) => change(withText(block, `${side}Label`, v))}
+                  />,
+                  <Entry
+                    key={`${side}Name`}
+                    label={dt(`${side}Name`)}
+                    maxLength={80}
+                    value={block[`${side}Name`] ?? ""}
+                    onChange={(v) => change(withText(block, `${side}Name`, v))}
+                  />,
+                ]
+              : [],
+          )}
         </div>
       )}
     </>
@@ -485,6 +580,7 @@ export function LayoutForm({ kind, layout, onChange, advanced = true }) {
                 <BlockFields
                   block={block}
                   advanced={advanced}
+                  thermal={thermal}
                   change={(next) => blocks(layout.blocks.map((b, n) => (n === i ? next : b)))}
                 />
               )}
@@ -496,7 +592,7 @@ export function LayoutForm({ kind, layout, onChange, advanced = true }) {
             label={dt("addBlock")}
             value=""
             onChange={(type) =>
-              type && blocks([...layout.blocks, { type, ...structuredClone(NEW_BLOCK[type]) }])
+              type && blocks([...layout.blocks, newBlock(type)])
             }
             options={[{ value: "", label: "—" }, ...options("block", addable)]}
           />

@@ -24,6 +24,7 @@ import { AssetsService } from './assets.service';
 import { SAMPLE_BRAND, sampleData } from './catalog';
 import { documentTitle } from './labels';
 import {
+  PHOTO_KEYS,
   render,
   RENDERER_VERSION,
   withVoidMark,
@@ -40,6 +41,7 @@ import {
   type Brand,
   type DocumentLanguage,
   type StudioKind,
+  parseFieldValues,
 } from './schema';
 import { StudioService } from './studio.service';
 
@@ -54,6 +56,7 @@ export type IssueInput = {
   language?: DocumentLanguage;
   stampId?: string | null;
   signatureId?: string | null;
+  fields?: unknown[];
 };
 type Source = {
   branchId: string | null;
@@ -311,13 +314,14 @@ export class IssueService {
 
   private async logos(tx: Tx, ctx: AuthContext, brand: Brand) {
     const refs: Partial<Record<ImageKey, ImageRef>> = {};
-    for (const [key, id] of [
-      ['logo', brand.logoAssetId],
-      ['logo2', brand.secondaryLogoAssetId],
+    for (const [key, id, type] of [
+      ['logo', brand.logoAssetId, 'LOGO'],
+      ['logo2', brand.secondaryLogoAssetId, 'LOGO'],
+      ...PHOTO_KEYS.map((key, i) => [key, brand.photoAssetIds[i] ?? null, 'PHOTO'] as const),
     ] as const) {
       if (!id) continue;
       const asset = await tx.documentAsset.findFirst({
-        where: { id, organizationId: ctx.organizationId, type: 'LOGO', status: 'ACTIVE' },
+        where: { id, organizationId: ctx.organizationId, type, status: 'ACTIVE' },
       });
       const version = asset && (await this.assets.currentVersion(tx, asset));
       if (version) refs[key] = reference(version);
@@ -423,6 +427,7 @@ export class IssueService {
     return {
       source,
       template,
+      fields: parseFieldValues(template.layout, input.fields),
       brand,
       brandVersion,
       language: input.language ?? brand.language,
@@ -446,6 +451,7 @@ export class IssueService {
         ...m.source.data,
         number: m.source.number ?? '……',
         issuedDate: today(org.timezone),
+        ...(m.fields.length ? { fields: m.fields } : {}),
       },
     });
     return {
@@ -453,6 +459,8 @@ export class IssueService {
       images: (await this.load(this.db, ctx.organizationId, m.refs)).urls,
       templateKey: m.template.key,
       language: m.language,
+      // The lines this template asks to fill in.
+      fieldLabels: m.fields.map((f) => f.label),
     };
   }
 
@@ -473,6 +481,7 @@ export class IssueService {
           input.language ?? null,
           input.stampId ?? null,
           input.signatureId ?? null,
+          input.fields ?? [],
         ]),
       )
       .digest('hex');
@@ -546,6 +555,7 @@ export class IssueService {
             ...m.source.data,
             number: revision > 1 ? `${number} (R${revision})` : number,
             issuedDate: today(org.timezone),
+            ...(m.fields.length ? { fields: m.fields } : {}),
           },
         };
         const pages = render(model);

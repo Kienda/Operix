@@ -7,6 +7,7 @@ import {
   type Layout,
   type LayoutBlock,
   type StudioKind,
+  type FieldValue,
 } from './schema';
 import {
   documentTitle,
@@ -26,7 +27,8 @@ import { amountInWords } from './words';
  */
 export const RENDERER_VERSION = 1;
 
-type Image = 'logo' | 'logo2' | 'stamp' | 'signature';
+export const PHOTO_KEYS = ['photo1', 'photo2', 'photo3'] as const;
+type Image = 'logo' | 'logo2' | 'stamp' | 'signature' | (typeof PHOTO_KEYS)[number];
 type RectStyle = { fill?: string; stroke?: string; lw?: number; radius?: number };
 /** Drawing operations in points, origin at the top left. Shared by the PDF and the preview. */
 export type Op =
@@ -88,6 +90,8 @@ export type DocumentData = {
   unallocated?: string;
   method?: string | null;
   reference?: string | null;
+  /** Values of the template's own lines, typed when issuing. */
+  fields?: FieldValue[];
 };
 export type DocumentModel = {
   kind: StudioKind;
@@ -656,6 +660,10 @@ class Composer {
         return;
       case 'spacer':
         return this.space(b.mm * MM);
+      case 'fields':
+        return this.fields(b.labels);
+      case 'photos':
+        return this.photos(b.heightMm);
     }
   }
 
@@ -770,6 +778,38 @@ class Composer {
     );
   }
 
+  /** The company's own lines. A line left empty is not printed on an issued document. */
+  private fields(labels: string[]) {
+    const given = this.m.data.fields ?? [];
+    for (const label of labels) {
+      const value = given.find((f) => f.label === label)?.value ?? '';
+      this.labelled(label, value || (this.m.mode === 'sample' ? '……' : ''));
+    }
+  }
+  private photos(heightMm: number) {
+    const shown = PHOTO_KEYS.filter((k) => this.m.images[k]);
+    if (!shown.length) return;
+    const gap = 8;
+    const h = Math.min(heightMm * MM, this.inner * 0.4);
+    const w = (this.inner - gap * (PHOTO_KEYS.length - 1)) / PHOTO_KEYS.length;
+    const row = shown.length * w + (shown.length - 1) * gap;
+    this.put({
+      h,
+      draw: (y) =>
+        shown.forEach((key, i) =>
+          this.pen.image(
+            key,
+            this.m.images[key]!,
+            this.left + (this.inner - row) / 2 + i * (w + gap),
+            y,
+            w,
+            h,
+            'center',
+          ),
+        ),
+    });
+  }
+
   private customer(style: 'lines' | 'box', fields: ('address' | 'phone' | 'email')[]) {
     const c = this.m.data.customer;
     const rows = fields
@@ -802,9 +842,11 @@ class Composer {
 
   private items(b: Extract<LayoutBlock, { type: 'items' }>) {
     const d = this.m.data;
+    // Blank stationery has only empty lines; a filled page adds them after the real ones.
+    const empty = Array.from({ length: this.blankRows }, () => null);
     const rows: (DocumentLine | null)[] = this.blank
-      ? Array.from({ length: this.blankRows }, () => null)
-      : (d.items ?? []);
+      ? empty
+      : [...(d.items ?? []), ...(b.fill ? empty : [])];
     const columns: { key: ItemColumn; label?: string }[] = b.columns.filter(
       (c) => c.key !== 'unit' || this.blank || rows.some((r) => r?.unit),
     );
@@ -876,7 +918,7 @@ class Composer {
         this.lines(cellText(c.key, r, i), widths[n] - 2 * pad, size),
       );
       const height = Math.max(1, ...cells.map((l) => l.length));
-      if (this.carryLastLine && i && i === rows.length - 1) {
+      if (this.carryLastLine && i && i === (d.items ?? []).length - 1) {
         this.newPage();
         needsHead = true;
       }
@@ -1268,20 +1310,31 @@ class Composer {
       signatory && images.signature
         ? [signatory.name, signatory.title].filter(Boolean).flatMap((t) => this.lines(t, w, small))
         : [];
+    const printed = Math.max(
+      names.length,
+      ...[b.leftName, b.rightName].map((t) => (t ? this.lines(t, w, small).length : 0)),
+    );
     this.put({
-      h: caption + room + names.length * this.lh(small) + 3,
+      h: caption + room + printed * this.lh(small) + 3,
       draw: (y) => {
         const base = y + caption + room;
-        for (const [who, x] of [
-          [b.left, this.left],
-          [b.right, right],
+        for (const [who, caption, printed, x, side] of [
+          [b.left, b.leftLabel, b.leftName, this.left, 'left'],
+          [b.right, b.rightLabel, b.rightName, right, 'right'],
         ] as const)
           if (who) {
-            this.pen.text(this.l(who), x, y + this.size * 1.06, w, this.size, {
+            this.pen.text(caption || this.l(who), x, y + this.size * 1.06, w, this.size, {
               align: 'center',
               bold: true,
             });
             this.pen.line(x + w * 0.12, base, x + w * 0.88, base, RULE, 0.6, true);
+            // The holder of an applied signature is named under it instead.
+            const signed = images.signature && b.signature === side && names.length;
+            if (printed && !signed)
+              this.paragraph(this.lines(printed, w, small), x, base + 2, w, small, {
+                align: 'center',
+                color: MUTED,
+              });
           }
         if (images.stamp) {
           const x =
@@ -1313,6 +1366,17 @@ export function render(model: DocumentModel): Page[] {
   } else {
     const composer = new Composer(model, 0);
     cells = composer.compose();
+    if (cells.length === 1 && !composer.signsAlone && fillsPage(model)) {
+      // The most empty lines that still keep the document on its single page.
+      let low = 0,
+        high = 40;
+      while (low < high) {
+        const rows = Math.ceil((low + high) / 2);
+        if (new Composer(model, rows).compose().length === 1) low = rows;
+        else high = rows - 1;
+      }
+      if (low) cells = new Composer(model, low).compose();
+    }
     if (composer.signsAlone) {
       const carried = new Composer(model, 0, 1, true);
       const pages = carried.compose();
@@ -1326,6 +1390,13 @@ export function render(model: DocumentModel): Page[] {
       }
   }
 
+  return onSheets(model, cells);
+}
+const fillsPage = (model: DocumentModel) =>
+  model.layout.blocks.some((b) => b.type === 'items' && b.fill && (model.data.items ?? []).length);
+
+/** Places copies of one document on each printed sheet. */
+function onSheets(model: DocumentModel, cells: Page[]): Page[] {
   const { copies } = model.layout.page;
   if (copies === 1) return cells;
   const size = cellSize(model.layout);

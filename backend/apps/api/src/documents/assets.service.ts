@@ -17,7 +17,10 @@ import { toPdf } from './pdf';
 import { STUDIO_KINDS, type StudioKind } from './schema';
 import { StudioService } from './studio.service';
 
-export type AssetType = 'LOGO' | 'STAMP' | 'SIGNATURE';
+export type AssetType = 'LOGO' | 'PHOTO' | 'STAMP' | 'SIGNATURE';
+/** Part of the company identity: printed on every document, without rights or approval. */
+const IDENTITY = ['LOGO', 'PHOTO'];
+const isIdentity = (type: string) => IDENTITY.includes(type);
 export type AssetInput = {
   type?: AssetType;
   name: string;
@@ -87,7 +90,7 @@ export class AssetsService {
           ? {}
           : {
               status: 'ACTIVE',
-              OR: [{ type: 'LOGO' }, { grants: { some: { userId: ctx.userId } } }],
+              OR: [{ type: { in: IDENTITY } }, { grants: { some: { userId: ctx.userId } } }],
             }),
       },
       orderBy: [{ type: 'asc' }, { createdAt: 'asc' }],
@@ -96,7 +99,7 @@ export class AssetsService {
     const usable = await this.usableIds(this.db, ctx.organizationId, ctx);
     return rows.map(({ grants, ...row }) => ({
       ...row,
-      withinPlan: row.type === 'LOGO' || usable.has(row.id),
+      withinPlan: isIdentity(row.type) || usable.has(row.id),
       ...(manager ? { userIds: grants.map((g) => g.userId) } : {}),
     }));
   }
@@ -121,9 +124,12 @@ export class AssetsService {
     );
   }
 
-  /** Logos belong to the brand kit; stamps and signatures to their own administrators. */
+  /** Logos and pictures belong to the brand kit; stamps and signatures to their own administrators. */
   private authorize(ctx: AuthContext, type: string) {
-    requirePermissions(ctx, type === 'LOGO' ? 'documents.brand.manage' : 'documents.assets.manage');
+    requirePermissions(
+      ctx,
+      isIdentity(type) ? 'documents.brand.manage' : 'documents.assets.manage',
+    );
   }
   private async find(tx: Prisma.TransactionClient, ctx: AuthContext, id: string) {
     const asset = await tx.documentAsset.findFirst({
@@ -153,7 +159,7 @@ export class AssetsService {
     this.authorize(ctx, input.type);
     return serializable(this.db, async (tx) => {
       await this.validate(tx, ctx, input);
-      if (input.type !== 'LOGO') {
+      if (!isIdentity(input.type)) {
         const policy = await this.studio.policy(tx, ctx);
         const max = input.type === 'STAMP' ? policy.maxStamps : policy.maxSignatures;
         const count = await tx.documentAsset.count({
@@ -178,7 +184,7 @@ export class AssetsService {
           holderName: input.holderName?.trim() ?? '',
           holderTitle: input.holderTitle?.trim() ?? '',
           kinds: input.kinds ?? [],
-          requiresApproval: input.type !== 'LOGO' && (input.requiresApproval ?? false),
+          requiresApproval: !isIdentity(input.type) && (input.requiresApproval ?? false),
           createdBy: ctx.userId,
         },
       });
@@ -203,7 +209,7 @@ export class AssetsService {
         holderName: input.holderName?.trim() ?? '',
         holderTitle: input.holderTitle?.trim() ?? '',
         kinds: input.kinds ?? [],
-        requiresApproval: asset.type !== 'LOGO' && (input.requiresApproval ?? false),
+        requiresApproval: !isIdentity(asset.type) && (input.requiresApproval ?? false),
       };
       const updated = await tx.documentAsset.update({ where: { id }, data });
       await this.studio.audit(tx, ctx, 'DOCUMENT_ASSET_UPDATED', 'document-asset', id, data);
@@ -304,7 +310,7 @@ export class AssetsService {
     requirePermissions(ctx, 'documents.assets.manage');
     return serializable(this.db, async (tx) => {
       const asset = await this.find(tx, ctx, id);
-      if (asset.type === 'LOGO' || asset.status === 'REVOKED')
+      if (isIdentity(asset.type) || asset.status === 'REVOKED')
         throw new BadRequestException('Only active stamps and signatures are assigned to people');
       const unique = [...new Set(userIds)];
       const members = await tx.organizationUser.count({
@@ -333,7 +339,7 @@ export class AssetsService {
 
   async image(ctx: AuthContext, id: string) {
     const asset = await this.find(this.db, ctx, id);
-    if (asset.type !== 'LOGO') this.authorize(ctx, asset.type);
+    if (!isIdentity(asset.type)) this.authorize(ctx, asset.type);
     const version = await this.currentVersion(this.db, asset);
     if (!version) throw new NotFoundException('No image uploaded yet');
     return this.bytes(this.db, ctx.organizationId, version.id);

@@ -33,6 +33,7 @@
 .ds-stack > *, .ds-panel > * { min-width: 0; }
 .ds-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 .ds-row .ds-grow { flex: 1 1 220px; }
+.ds-field-row { align-items: flex-end; }
 .ds-panel { display: grid; gap: 16px; align-content: start; }
 .ds-panel h2, .ds-panel h3, .ds-panel p { margin: 0; }
 .ds-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
@@ -102,3 +103,5 @@
   .ds-printing .ds-main-pages .ds-page { width: var(--page-width); height: var(--page-height); max-width: none; box-shadow: none; break-after: page; break-inside: avoid; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   .ds-printing .ds-main-pages .ds-page:last-child { break-after: auto; }
 }
+.ds-photos { border: 0; padding: 0; margin: 0; display: grid; gap: 12px; min-width: 0; }
+.ds-photos > legend { font-weight: 600; padding: 0; margin-bottom: 6px; }

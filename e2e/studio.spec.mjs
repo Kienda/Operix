@@ -218,6 +218,10 @@ test("the owner sets the company identity with a live preview", async ({ page })
   await page.getByLabel("Couleur secondaire").fill("#f2b233");
   await page.getByLabel("Logo principal").last().setInputFiles(await artwork(page, "logo"));
   await expect(page.getByRole("img", { name: "Logo principal" })).toBeVisible();
+  // Pictures are kept with the identity; a free slot follows each one chosen.
+  await page.getByLabel("Photo 1").last().setInputFiles(await artwork(page, "logo"));
+  await expect(page.getByRole("img", { name: "Photo 1" })).toBeVisible();
+  await expect(page.getByLabel("Photo 2").last()).toBeAttached();
   const preview = page.getByTestId("studio-pages");
   await expect(preview).toContainText("Fictive");
   await expect(preview.locator("image").first()).toBeVisible();
@@ -228,7 +232,8 @@ test("the owner sets the company identity with a live preview", async ({ page })
   expect(row.version).toBe(1);
   expect(JSON.stringify(row)).toContain("شركة تجريبية");
   expect(JSON.stringify(row)).toContain("#1c5d4a");
-  expect(await db.documentAsset.count({ where: { organizationId: company.id } })).toBe(1);
+  expect(row.data.photoAssetIds).toHaveLength(1);
+  expect(await db.documentAsset.count({ where: { organizationId: company.id } })).toBe(2);
 });
 
 test("a template is customized, saved, published and made the default", async ({ page }) => {
@@ -256,6 +261,10 @@ test("a template is customized, saved, published and made the default", async ({
   await page.getByLabel("Ajouter une section").selectOption("note");
   await page.getByLabel("Texte de la note").fill("Marchandise contrôlée au départ.");
   await expect(preview).toContainText("contrôlée");
+  await page.getByLabel("Ajouter une section").selectOption("fields");
+  await page.getByLabel("Intitulé de la ligne 1").fill("Chantier");
+  await expect(preview).toContainText("Chantier");
+  await expect(page.getByLabel("Lignes vides jusqu’en bas de la page")).toBeVisible();
   await expect(page.getByText("Modifications non enregistrées")).toBeVisible();
   await page.evaluate(() => window.scrollTo(0, 0));
   await shot(page, "04-editor", false);
@@ -272,6 +281,7 @@ test("a template is customized, saved, published and made the default", async ({
   });
   expect(template.versions).toHaveLength(1);
   expect(JSON.stringify(template.versions[0].layout)).toContain("contrôlée au départ");
+  expect(JSON.stringify(template.versions[0].layout)).toContain('"labels":["Chantier"]');
   expect(JSON.stringify(template.draft)).toContain("Brouillon suivant");
   await tab(page, "Mes modèles");
   await page.getByRole("button", { name: "Utiliser par défaut" }).click();
@@ -349,6 +359,9 @@ test("an invoice is issued with a stamp and an approved signature", async ({ pag
   await page.getByRole("link", { name: "Choisir", exact: true }).click();
   const preview = page.getByTestId("studio-pages");
   await expect(preview).toContainText("SPÉCIMEN");
+  // The template asks for a line of its own, typed here and shown before issuing.
+  await page.getByLabel("Chantier", { exact: true }).fill("Dépôt Exemple");
+  await expect(preview).toContainText("Dépôt Exemple");
   await page.getByLabel("Cachet", { exact: true }).selectOption({ label: "Cachet fictif" });
   await page
     .getByLabel("Signature", { exact: true })
@@ -376,6 +389,8 @@ test("an invoice is issued with a stamp and an approved signature", async ({ pag
   const row = await db.issuedDocument.findUniqueOrThrow({ where: { id: issuedId } });
   expect(row).toMatchObject({ number: invoice.number, status: "ISSUED", revision: 1 });
   expect(row.total.toFixed()).toBe("4897000"); // (40 × 95 000 + 350 000) + 18 %
+  expect(row.snapshot.data.fields).toEqual([{ label: "Chantier", value: "Dépôt Exemple" }]);
+  await expect(page.locator(".ds-main-pages")).toContainText("Dépôt Exemple");
   expect(await snapshot()).toBe(ledger);
 
   const [download] = await Promise.all([

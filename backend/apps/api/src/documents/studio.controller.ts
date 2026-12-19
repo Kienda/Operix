@@ -69,7 +69,7 @@ class AssetDto {
   @IsOptional() @IsBoolean() requiresApproval?: boolean;
 }
 class NewAssetDto extends AssetDto {
-  @IsIn(['LOGO', 'STAMP', 'SIGNATURE']) type!: AssetType;
+  @IsIn(['LOGO', 'PHOTO', 'STAMP', 'SIGNATURE']) type!: AssetType;
 }
 class StatusDto {
   @IsIn(['ACTIVE', 'INACTIVE', 'REVOKED']) status!: 'ACTIVE' | 'INACTIVE' | 'REVOKED';
@@ -106,6 +106,8 @@ class DraftDocumentDto {
   @IsUUID() sourceId!: string;
   @IsOptional() @IsString() @MaxLength(60) templateKey?: string | null;
   @IsOptional() @IsIn(DOCUMENT_LANGUAGES) language?: DocumentLanguage;
+  /** Values of the template's own lines; checked against the template when issuing. */
+  @IsOptional() @IsArray() @ArrayMaxSize(3) fields?: unknown[];
 }
 class IssueDto extends DraftDocumentDto {
   @IsUUID() requestId!: string;
