@@ -53,6 +53,126 @@ const fr = {
     "La référence de remise des espèces est obligatoire.",
   "An active GHT collection agent is required":
     "Un agent de collecte GHT actif est requis.",
+  "The content does not fit on this paper size; choose a larger format":
+    "Le contenu ne tient pas sur ce papier ; choisissez un format plus grand.",
+  "A receipt exists only once the payment is verified":
+    "Un reçu n’existe qu’une fois le paiement vérifié.",
+  "An approval is required before using this stamp or signature":
+    "Une approbation est nécessaire avant d’utiliser ce cachet ou cette signature.",
+  "An official document already exists for this record; reprint it or void it":
+    "Un document officiel existe déjà pour cet enregistrement ; réimprimez-le ou annulez-le.",
+  "A revoked stamp or signature cannot be reactivated":
+    "Un cachet ou une signature révoqué ne peut pas être réactivé.",
+  "Another authorized person must approve this request":
+    "Une autre personne autorisée doit approuver cette demande.",
+  "Approval request not found":
+    "Demande d’approbation introuvable.",
+  "Approvals are not included in your plan":
+    "Les approbations ne sont pas incluses dans votre forfait.",
+  "Establishment identities are not included in your plan":
+    "L’identité par établissement n’est pas incluse dans votre forfait.",
+  "Establishment identity not found":
+    "Identité d’établissement introuvable.",
+  "Global template not found":
+    "Modèle global introuvable.",
+  "Image integrity check failed":
+    "Le contrôle d’intégrité de l’image a échoué.",
+  "Image not found":
+    "Image introuvable.",
+  "Invalid Document Studio entitlements":
+    "Limites de documents personnalisés non valides.",
+  "Invalid JPEG image":
+    "Image JPEG non valide.",
+  "Invalid PNG image":
+    "Image PNG non valide.",
+  "Invalid company identity":
+    "Identité de l’entreprise non valide",
+  "Invalid template layout":
+    "Mise en page non valide",
+  "Issued document integrity check failed":
+    "Le contrôle d’intégrité du document a échoué.",
+  "Issued document not found":
+    "Document émis introuvable.",
+  "Issued invoice not found":
+    "Facture émise introuvable.",
+  "No image uploaded yet":
+    "Aucune image n’a encore été envoyée.",
+  "No template is available for this document type":
+    "Aucun modèle n’est disponible pour ce type de document.",
+  "Not included in your plan":
+    "Non inclus dans votre forfait",
+  "Numbers already issued cannot be allocated again":
+    "Les numéros déjà émis ne peuvent pas être réutilisés.",
+  "Published template not found for this document type":
+    "Aucun modèle publié pour ce type de document.",
+  "Secure image storage is not configured":
+    "Le stockage sécurisé des images n’est pas configuré.",
+  "Select active members of the company":
+    "Choisissez des membres actifs de l’entreprise.",
+  "Select an uploaded logo":
+    "Choisissez un logo déjà envoyé.",
+  "Select one of your establishments":
+    "Choisissez l’un de vos établissements.",
+  "Send a PNG or JPEG image":
+    "Envoyez une image PNG ou JPEG.",
+  "Send the quotation first: drafts cannot be issued":
+    "Envoyez d’abord le devis : un brouillon ne peut pas être émis.",
+  "Stamp, signature or logo not found":
+    "Cachet, signature ou logo introuvable.",
+  "Template not found":
+    "Modèle introuvable.",
+  "Template version not found":
+    "Version du modèle introuvable.",
+  "The company name is required":
+    "Le nom de l’entreprise est obligatoire.",
+  "The file or request is too large":
+    "Le fichier ou la demande est trop volumineux.",
+  "The original template is no longer available":
+    "Le modèle d’origine n’est plus disponible.",
+  "The signatory must be an active member of the company":
+    "Le signataire doit être un membre actif de l’entreprise.",
+  "This document type is not included in your plan":
+    "Ce type de document n’est pas inclus dans votre forfait.",
+  "This identity was changed by someone else; reload it":
+    "Cette identité a été modifiée par une autre personne ; rechargez la page.",
+  "This image cannot be printed; export it again as PNG":
+    "Cette image ne peut pas être imprimée ; exportez-la de nouveau en PNG.",
+  "This item has been revoked":
+    "Cet élément a été révoqué.",
+  "This prefix is already used by another document type":
+    "Ce préfixe est déjà utilisé par un autre type de document.",
+  "This prefix is reserved by Operix":
+    "Ce préfixe est réservé par Operix.",
+  "This quotation has no itemized pricing":
+    "Ce devis n’a pas de prix détaillés.",
+  "This stamp or signature belongs to another establishment":
+    "Ce cachet ou cette signature appartient à un autre établissement.",
+  "This stamp or signature has no image":
+    "Ce cachet ou cette signature n’a pas d’image.",
+  "This stamp or signature is beyond the limit of your plan":
+    "Ce cachet ou cette signature dépasse la limite de votre forfait.",
+  "This stamp or signature is not allowed on this document type":
+    "Ce cachet ou cette signature n’est pas autorisé sur ce type de document.",
+  "This stamp or signature is not assigned to you":
+    "Ce cachet ou cette signature ne vous est pas attribué.",
+  "This template is beyond the limit of your plan":
+    "Ce modèle dépasse la limite de votre forfait.",
+  "This template was changed by someone else; reload it":
+    "Ce modèle a été modifié par une autre personne ; rechargez la page.",
+  "Use up to 8 letters or digits, with one optional suffix":
+    "Utilisez 8 lettres ou chiffres au maximum, avec un suffixe facultatif.",
+  "a custom size needs a width and a height":
+    "indiquez la largeur et la hauteur",
+  "an invoice always shows the company NIF and RCCM":
+    "une facture affiche toujours le NIF et le RCCM",
+  "at most two copies fit side by side":
+    "deux exemplaires au maximum côte à côte",
+  "each copy needs at least 80 × 70 mm":
+    "chaque exemplaire demande au moins 80 × 70 mm",
+  "keep at least 5 mm of print margin":
+    "gardez au moins 5 mm de marge",
+  "margins are too wide for this paper":
+    "les marges sont trop larges pour ce papier",
   "Paystub not found":
     "Bulletin de paie introuvable.",
   "Only draft paystubs can be edited":
@@ -73,6 +193,16 @@ const fr = {
     "Les montants en GNF doivent être des nombres entiers.",
 };
 
-export const serverMessage = (message) =>
-  (getLanguage() === "fr" && Object.hasOwn(fr, message) && fr[message]) ||
-  message;
+const translate = (text) => (Object.hasOwn(fr, text) ? fr[text] : text);
+export const serverMessage = (message) => {
+  if (getLanguage() !== "fr" || !message) return message;
+  if (Object.hasOwn(fr, message)) return fr[message];
+  const limit = /^Your plan includes (\d+) (custom templates|stamp|signature)/.exec(message);
+  if (limit)
+    return `Votre forfait comprend ${limit[1]} ${{ "custom templates": "modèle(s) personnalisé(s)", stamp: "cachet(s)", signature: "signature(s)" }[limit[2]]}.`;
+  // "Known problem: detail" keeps its detail, translated when possible.
+  const at = String(message).indexOf(": ");
+  return at > 0 && Object.hasOwn(fr, message.slice(0, at))
+    ? `${fr[message.slice(0, at)]} : ${translate(message.slice(at + 2))}`
+    : message;
+};

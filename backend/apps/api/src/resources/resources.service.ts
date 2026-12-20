@@ -270,17 +270,34 @@ export class ResourcesService {
       matches.push({ id: { in: rows.map((row) => row.id) } });
     }
     const receipt = term.replace(/^RCT-/i, '');
-    if (/^(?=.*\d)[A-Z0-9-]{4,}$/i.test(receipt) && can(ctx, 'payments.view'))
+    if (/^(?=.*\d)[A-Z0-9-]{4,}$/i.test(receipt) && can(ctx, 'payments.view')) {
+      // A personalized receipt carries the company's own number, not the payment's.
+      const issued = await this.db.issuedDocument.findMany({
+        where: {
+          organizationId: ctx.organizationId,
+          kind: 'payment_receipt',
+          number: { contains: term, mode: 'insensitive' },
+        },
+        select: { sourceId: true },
+        take: 1000,
+      });
       matches.push({
         payments: {
           some: {
             AND: [
               financialWhere(ctx),
-              { status: 'VERIFIED', number: { contains: receipt, mode: 'insensitive' } },
+              {
+                status: 'VERIFIED',
+                OR: [
+                  { number: { contains: receipt, mode: 'insensitive' } },
+                  { id: { in: issued.map((document) => document.sourceId) } },
+                ],
+              },
             ],
           },
         },
       });
+    }
     return matches;
   }
 

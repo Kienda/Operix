@@ -5,6 +5,7 @@ import { launchCatalogs } from "../launch-messages.js";
 import { PageHeader, StateView, useResource } from "../ui.jsx";
 import "./commercial.css";
 import { DocumentActions } from "./document-tools.jsx";
+import { dt } from "../studio-i18n.js";
 
 const allowed = (s, p) => s.permissions.includes(p);
 const line = () => ({
@@ -82,6 +83,15 @@ export default function Commercial({ session }) {
                 <div className="cx-tabs">
                   <Button onClick={() => setDoc(null)}>{ct("close")}</Button>
                   <Button onClick={() => window.print()}>{ct("print")}</Button>
+                  {["invoice", "payment_receipt"].includes(doc.shareKind) &&
+                    allowed(session, "documents.issue") && (
+                      <a
+                        className="px-btn px-btn-primary"
+                        href={`/documents/issue?kind=${doc.shareKind}&source=${doc.shareResourceId}`}
+                      >
+                        {dt("officialDocument")}
+                      </a>
+                    )}
                 </div>
                 <DocumentPreview document={doc} />
                 <DocumentActions document={doc} session={session} />
@@ -746,7 +756,7 @@ function Settings({ config, onSaved }) {
           ))}
         </select>,
       )}
-      {label(
+      {!config.brandManaged && label(
         "logo",
         <input
           type="file"
@@ -777,7 +787,7 @@ function Settings({ config, onSaved }) {
         "color",
         "terms",
         "paymentInstructions",
-      ].map((k) =>
+      ].filter(() => !config.brandManaged).map((k) =>
         label(
           k,
           <input
@@ -791,6 +801,12 @@ function Settings({ config, onSaved }) {
             }
           />,
         ),
+      )}
+      {config.brandManaged && (
+        <p>
+          {dt("identityManaged")}{" "}
+          <a href="/documents/identity">{dt("editIdentity")}</a>
+        </p>
       )}
       {error && <p role="alert">{error}</p>}
       <button

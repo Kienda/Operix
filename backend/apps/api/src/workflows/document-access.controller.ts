@@ -13,14 +13,15 @@ import {
 } from '@nestjs/common';
 import { IsIn, IsInt, IsOptional, IsUUID, Max, Min } from 'class-validator';
 import { createHash, randomBytes } from 'node:crypto';
-import { Prisma } from '@operix/database';
+import { Prisma, type DocumentShare } from '@operix/database';
 import { DatabaseService } from '../platform/database.module';
 import { serializable } from '../platform/transaction';
 import { config } from '../platform/config';
 import { RequirePermissions } from '../security/permissions.decorator';
 import { DocumentSecurity, Public } from '../security/public.decorator';
 import { RateLimit } from '../security/rate-limit';
-import { Req } from '@nestjs/common';
+import { Req, Res } from '@nestjs/common';
+import type { Response } from 'express';
 import {
   financialWhere,
   jsonObject,
@@ -29,12 +30,15 @@ import {
 } from '../security/authorization';
 import type { AuthContext, AuthenticatedRequest } from '../security/request-context';
 import { documentBrand, template } from './document-templates';
+import { IssueService } from '../documents/issue.service';
+import { sendFile } from '../documents/studio.controller';
 
 const KINDS = [
   'invoice',
   'payment_receipt',
   'subscription_invoice',
   'subscription_receipt',
+  'issued_document',
 ] as const;
 class ShareDto {
   @IsIn(KINDS) kind!: (typeof KINDS)[number];
@@ -85,7 +89,10 @@ function presentation(raw: unknown) {
 }
 @Controller('commercial')
 export class DocumentAccessController {
-  constructor(private readonly db: DatabaseService) {}
+  constructor(
+    private readonly db: DatabaseService,
+    private readonly issuing: IssueService,
+  ) {}
   private async source(
     tx: Prisma.TransactionClient,
     ctx: AuthContext,
@@ -115,6 +122,20 @@ export class DocumentAccessController {
       if (!row || !jsonObject(row.data).receipt)
         throw new NotFoundException('Issued receipt not found');
       return presentation(jsonObject(row.data).receipt);
+    }
+    if (kind === 'issued_document') {
+      const row = await this.issuing.find(tx, ctx, id);
+      return {
+        studio: true,
+        kind: row.kind,
+        language: row.language,
+        number: row.number,
+        revision: row.revision,
+        customer: row.customerName,
+        currency: row.currency,
+        total: row.total.toFixed(),
+        issuedAt: row.createdAt.toISOString(),
+      };
     }
     requirePermissions(ctx, 'billing.view');
     if (kind === 'subscription_invoice') {
@@ -160,7 +181,10 @@ export class DocumentAccessController {
     return serializable(this.db, async (tx) => {
       const snapshot = await this.source(tx, req.auth, body.kind, body.resourceId);
       if (body.visibility === 'LINK') {
-        if (!['invoice', 'payment_receipt'].includes(body.kind) || body.recipientUserId)
+        if (
+          !['invoice', 'payment_receipt', 'issued_document'].includes(body.kind) ||
+          body.recipientUserId
+        )
           throw new BadRequestException(
             'Public sharing is only available for business invoices and verified business-payment receipts',
           );
@@ -256,46 +280,82 @@ export class DocumentAccessController {
       return { id: revoked.id, revokedAt: revoked.revokedAt };
     });
   }
-  @RequirePermissions('documents.view')
-  @Header('Cache-Control', 'private, no-store')
-  @Get('shared')
-  async shared(@Headers('x-document-share-token') token: string, @Req() req: AuthenticatedRequest) {
+  private async recipientShare(token: string, ctx: AuthContext) {
+    const row = await this.byToken(token, {
+      organizationId: ctx.organizationId,
+      visibility: 'RECIPIENT',
+      OR: [{ createdBy: ctx.userId }, { recipientUserId: ctx.userId }],
+    });
+    await this.source(this.db, ctx, row.kind as (typeof KINDS)[number], row.resourceId);
+    return row;
+  }
+  private publicShare(token: string) {
+    return this.byToken(token, {
+      visibility: 'LINK',
+      kind: { in: ['invoice', 'payment_receipt', 'issued_document'] },
+    });
+  }
+  private async byToken(token: string, where: Prisma.DocumentShareWhereInput) {
     if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token))
       throw new NotFoundException('Shared document not found');
     const row = await this.db.documentShare.findFirst({
       where: {
-        organizationId: req.auth.organizationId,
-        visibility: 'RECIPIENT',
+        AND: [where],
         tokenHash: createHash('sha256').update(token).digest('hex'),
         expiresAt: { gt: new Date() },
         revokedAt: null,
-        OR: [{ createdBy: req.auth.userId }, { recipientUserId: req.auth.userId }],
       },
     });
     if (!row) throw new NotFoundException('Shared document not found');
-    await this.source(this.db, req.auth, row.kind as (typeof KINDS)[number], row.resourceId);
-    return { document: row.snapshot, expiresAt: row.expiresAt };
+    return row;
   }
-  /** User-authorized public links: explicitly limited to issued business invoices and verified business receipts. */
+  /** The share grants this one document only; its current void status is always shown. */
+  private issuedRow(share: DocumentShare) {
+    if (share.kind !== 'issued_document') throw new NotFoundException('Shared document not found');
+    return this.db.issuedDocument.findFirstOrThrow({
+      where: { id: share.resourceId, organizationId: share.organizationId },
+    });
+  }
+  private async content(share: DocumentShare) {
+    const shared = { document: share.snapshot, expiresAt: share.expiresAt };
+    if (share.kind !== 'issued_document') return shared;
+    const row = await this.issuedRow(share);
+    return { ...shared, status: row.status, ...(await this.issuing.open(row)) };
+  }
+  private async sendPdf(share: DocumentShare, res: Response) {
+    const { pdf, filename } = await this.issuing.pdf(await this.issuedRow(share));
+    sendFile(res, { bytes: pdf, mimeType: 'application/pdf', filename });
+  }
+  @RequirePermissions('documents.view')
+  @Header('Cache-Control', 'private, no-store')
+  @Get('shared')
+  async shared(@Headers('x-document-share-token') token: string, @Req() req: AuthenticatedRequest) {
+    return this.content(await this.recipientShare(token, req.auth));
+  }
+  @RequirePermissions('documents.view')
+  @Get('shared/pdf')
+  async sharedPdf(
+    @Headers('x-document-share-token') token: string,
+    @Req() req: AuthenticatedRequest,
+    @Res() res: Response,
+  ) {
+    await this.sendPdf(await this.recipientShare(token, req.auth), res);
+  }
+  /** User-authorized public links: issued business documents and verified receipts only. */
   @Public()
   @RateLimit('shared-business-invoice-receipt')
   @Header('Cache-Control', 'private, no-store')
   @Header('Referrer-Policy', 'no-referrer')
   @Get('shared-link')
   async external(@Headers('x-document-share-token') token: string) {
-    if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token))
-      throw new NotFoundException('Shared document not found');
-    const row = await this.db.documentShare.findFirst({
-      where: {
-        visibility: 'LINK',
-        kind: { in: ['invoice', 'payment_receipt'] },
-        tokenHash: createHash('sha256').update(token).digest('hex'),
-        expiresAt: { gt: new Date() },
-        revokedAt: null,
-      },
-    });
-    if (!row) throw new NotFoundException('Shared document not found');
-    return { document: row.snapshot, expiresAt: row.expiresAt };
+    return this.content(await this.publicShare(token));
+  }
+  @Public()
+  @RateLimit('shared-business-invoice-receipt')
+  @Header('Referrer-Policy', 'no-referrer')
+  @Get('shared-link/pdf')
+  async externalPdf(@Headers('x-document-share-token') token: string, @Res() res: Response) {
+    await this.sendPdf(await this.publicShare(token), res);
   }
   @RequirePermissions(
     'customers.view_financials',

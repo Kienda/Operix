@@ -32,7 +32,7 @@ import { Prisma } from '@operix/database';
 import { DatabaseService } from '../platform/database.module';
 import { BUSINESS_PROFILES } from '../platform/business-profiles';
 import { assignedEntitlements, subscriptionReadOnly } from '../platform/entitlements';
-import { nextNumber } from '../platform/numbering';
+import { documentNumber, nextNumber } from '../platform/numbering';
 import { serializable } from '../platform/transaction';
 import {
   financialWhere,
@@ -126,6 +126,11 @@ export class CommercialController {
       include: { plan: true },
     });
     return {
+      // The identity is then edited in Document Studio and shown read-only here.
+      brandManaged: !!(await this.db.brandProfile.findFirst({
+        where: { organizationId: org.id, branchId: null },
+        select: { id: true },
+      })),
       business: jsonObject(org.settings).business ?? {
         industry: 'general',
         language: 'fr',
@@ -169,12 +174,21 @@ export class CommercialController {
       const org = await tx.organization.findUniqueOrThrow({
         where: { id: req.auth.organizationId },
       });
+      const saved = jsonObject(jsonObject(jsonObject(org.settings).business).branding);
+      const managed = await tx.brandProfile.findFirst({
+        where: { organizationId: org.id, branchId: null },
+      });
+      if (
+        managed &&
+        Object.entries(body.branding).some(([k, v]) => String(saved[k] ?? '') !== String(v))
+      )
+        throw new ConflictException('Edit the company identity in Document Studio');
       await tx.organization.update({
         where: { id: org.id },
         data: {
           settings: {
             ...jsonObject(org.settings),
-            business: body,
+            business: managed ? { ...body, branding: saved } : body,
           } as unknown as Prisma.InputJsonValue,
         },
       });
@@ -269,7 +283,9 @@ export class CommercialController {
           String(business.language ?? 'fr'),
           String(business.format ?? 'A4'),
         );
-        const number = await nextNumber(tx, org.id, 'invoices');
+        const number = await documentNumber(tx, org, 'invoice', body.branchId, () =>
+          nextNumber(tx, org.id, 'invoices'),
+        );
         const document = {
           ...definition,
           blank: false,

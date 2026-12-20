@@ -28,6 +28,7 @@ import { GoodsReceivingController } from './workflows/goods-receiving.controller
 import { PatrolScansController } from './workflows/patrol-scans.controller';
 import { config } from './platform/config';
 import { LaunchModule } from './platform/launch.module';
+import { StudioModule } from './documents/studio.module';
 
 @Module({
   imports: [
@@ -46,6 +47,7 @@ import { LaunchModule } from './platform/launch.module';
     AttendanceModule,
     ProjectsModule,
     LaunchModule,
+    StudioModule,
   ],
   controllers: [
     PortalController,

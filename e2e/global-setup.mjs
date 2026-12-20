@@ -2,7 +2,7 @@
 //   isolated PostgreSQL schema → real bootstrap CLI → compiled API (SMTP → Mailpit)
 //   → production build of the pilot frontend served by `vite preview`.
 import { spawn, execFileSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -38,6 +38,18 @@ export default async function globalSetup() {
     env: { ...process.env, VITE_API_URL: `${stack.base}/api/v1` },
     stdio: 'pipe',
   });
+  if (process.env.OPERIX_BROWSER_PRODUCTION_CSP) {
+    // The deployed policy, as a meta tag (which cannot carry frame-ancestors); the API has its own port here.
+    const policy = readFileSync('deploy/nginx/security-headers.conf', 'utf8')
+      .match(/Content-Security-Policy "([^"]+)"/)[1]
+      .replace(/; frame-ancestors [^;]+/, '')
+      .replace("connect-src 'self'", `connect-src 'self' ${stack.base}`);
+    const page = `${outDir}/index.html`;
+    writeFileSync(
+      page,
+      readFileSync(page, 'utf8').replace('<head>', `<head><meta http-equiv="Content-Security-Policy" content="${policy}">`),
+    );
+  }
   const preview = spawn(
     process.execPath,
     ['node_modules/vite/bin/vite.js', 'preview', '--outDir', outDir, '--host', '127.0.0.1', '--port', String(webPort), '--strictPort'],

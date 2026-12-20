@@ -11,10 +11,12 @@ export class ApiExceptionFilter implements ExceptionFilter {
       error instanceof Prisma.PrismaClientKnownRequestError
         ? ({ P2002: 409, P2003: 400, P2004: 400, P2025: 404 } as Record<string, number>)[error.code]
         : undefined;
+    // Raised by the body parser, before any controller.
+    const tooLarge = (error as { type?: unknown } | null)?.type === 'entity.too.large';
     const status =
       error instanceof HttpException
         ? error.getStatus()
-        : (dbStatus ?? HttpStatus.INTERNAL_SERVER_ERROR);
+        : (dbStatus ?? (tooLarge ? 413 : HttpStatus.INTERNAL_SERVER_ERROR));
     const value = error instanceof HttpException ? error.getResponse() : null;
     const message =
       typeof value === 'object' && value && 'message' in value
@@ -23,7 +25,9 @@ export class ApiExceptionFilter implements ExceptionFilter {
           ? value
           : dbStatus
             ? 'Operation conflicts with record integrity constraints'
-            : 'Unexpected server error';
+            : tooLarge
+              ? 'The file or request is too large'
+              : 'Unexpected server error';
     // Carry through any extra fields the thrower attached (e.g. a `code` a client
     // branches on, or the workspace list login returns) without echoing Nest's
     // own envelope keys back out.

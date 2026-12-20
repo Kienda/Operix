@@ -28,5 +28,6 @@ import { CompanyRoles } from './company-roles';
     ReminderController,
   ],
   providers: [SubscriptionBillingService, CommercialNotifications, CompanyRoles, SystemStatus],
+  exports: [SubscriptionBillingService],
 })
 export class LaunchModule {}

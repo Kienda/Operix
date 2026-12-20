@@ -12,7 +12,10 @@
     "test:browser": "playwright test",
     "test:browser:commercial": "playwright test --config playwright.commercial.config.mjs",
     "test:browser:launch": "playwright test --config playwright.launch.config.mjs",
+    "test:browser:studio": "playwright test --config playwright.studio.config.mjs",
     "test:browser:self-service": "playwright test --config playwright.self-service.config.mjs",
+    "test:browser:help": "playwright test --config playwright.help.config.mjs",
+    "help:screenshots": "playwright test --config playwright.help-screenshots.config.mjs",
     "test:browser:system": "playwright test --config playwright.system.config.mjs"
   },
   "dependencies": {

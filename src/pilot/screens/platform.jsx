@@ -27,10 +27,13 @@ import {
 import AgreementFields from "./agreement-fields.jsx";
 import ExpiryControls from "./expiry-controls.jsx";
 import AgreementInvoices from "./agreement-invoices.jsx";
+import StudioAdmin, { PlanStudioFields } from "./studio-admin.jsx";
+import { dt } from "../studio-i18n.js";
 const root = "/platform/launch";
 const SECTIONS = [
   ["companies", "platform.organizations.view"],
   ["plans", "platform.plans.manage"],
+  ["documents", "platform.plans.manage"],
   ["payments", "platform.billing.view"],
   ["collections", "platform.collections.view_own"],
   ["agents", "platform.admins.manage"],
@@ -67,7 +70,11 @@ export default function Platform({ session }) {
               setDoc(null);
             }}
           >
-            {["policy", "leads"].includes(key) ? gt(key) : lt(key)}
+            {key === "documents"
+              ? dt("adminTitle")
+              : ["policy", "leads"].includes(key)
+                ? gt(key)
+                : lt(key)}
           </Button>
         ))}
       </div>
@@ -88,6 +95,8 @@ export default function Platform({ session }) {
         <Companies session={session} preview={preview} />
       ) : section === "plans" ? (
         <Plans />
+      ) : section === "documents" ? (
+        <StudioAdmin />
       ) : section === "payments" ? (
         <Payments session={session} preview={preview} />
       ) : section === "collections" ? (
@@ -777,6 +786,12 @@ function PlansForm({ plans, presets, reload }) {
             />
           ))}
         </div>
+        <PlanStudioFields
+          value={form.entitlements.documentStudio}
+          onChange={(documentStudio) =>
+            change("entitlements", { ...form.entitlements, documentStudio })
+          }
+        />
         {action.messages}
         <button className="px-btn px-btn-primary" disabled={action.busy}>
           {lt("createPlan")}

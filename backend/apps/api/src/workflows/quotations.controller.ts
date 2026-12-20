@@ -31,7 +31,7 @@ import type { AuthenticatedRequest, AuthContext } from '../security/request-cont
 import { RequirePermissions } from '../security/permissions.decorator';
 import { jsonObject, projectRecord, recordWhere, validateBranch } from '../security/authorization';
 import { serializable } from '../platform/transaction';
-import { nextNumber } from '../platform/numbering';
+import { documentNumber, nextNumber } from '../platform/numbering';
 import { decimal, money } from './decimal';
 
 const CURRENCIES = ['USD', 'EUR', 'GNF'];
@@ -151,6 +151,9 @@ export class QuotationsController {
       if (branchId !== customer.branchId)
         throw new BadRequestException('The quotation must belong to the customer branch');
       await validateBranch(tx, r.auth, branchId);
+      const org = await tx.organization.findUniqueOrThrow({
+        where: { id: r.auth.organizationId },
+      });
       const record = await tx.businessRecord.create({
         data: {
           organizationId: r.auth.organizationId,
@@ -158,7 +161,9 @@ export class QuotationsController {
           module: 'quotations',
           type: 'quotation',
           name: body.title.trim(),
-          number: await nextNumber(tx, r.auth.organizationId, 'quotations'),
+          number: await documentNumber(tx, org, 'quotation', branchId, () =>
+            nextNumber(tx, org.id, 'quotations'),
+          ),
           data: {
             customerId: customer.id,
             currency: body.currency,

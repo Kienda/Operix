@@ -26,6 +26,7 @@ import {
 } from 'class-validator';
 import { Prisma } from '@operix/database';
 import { DatabaseService } from '../platform/database.module';
+import { documentNumber } from '../platform/numbering';
 import { serializable } from '../platform/transaction';
 import type { AuthenticatedRequest, AuthContext } from '../security/request-context';
 import { financialWhere, requireRecordReference, validateBranch } from '../security/authorization';
@@ -371,7 +372,13 @@ export class FinanceController {
           String(business.format ?? 'receipt'),
         ),
         blank: false,
-        number: `RCT-${payment.number}`,
+        number: await documentNumber(
+          tx,
+          org,
+          'payment_receipt',
+          payment.branchId,
+          () => `RCT-${payment.number}`,
+        ),
         issuedAt: new Date().toISOString(),
         issuedDate: new Intl.DateTimeFormat('en-CA', { timeZone: org.timezone }).format(new Date()),
         brand: documentBrand(org),
