@@ -13,6 +13,7 @@ import { FinanceModule } from './workflows/finance.module';
 import { InventoryModule } from './workflows/inventory.module';
 import { AttendanceModule } from './workflows/attendance.module';
 import { ProjectsModule } from './workflows/projects.module';
+import { PayslipsController } from './workflows/payslips.controller';
 import { QuotationsController } from './workflows/quotations.controller';
 import { AdminController } from './platform/admin.controller';
 import { SubscriptionsController } from './platform/subscriptions.controller';
@@ -61,6 +62,7 @@ import { StudioModule } from './documents/studio.module';
     SubscriptionsController,
     WorkspaceController,
     QuotationsController,
+    PayslipsController,
   ],
   providers: [
     { provide: APP_GUARD, useClass: RateLimitGuard },

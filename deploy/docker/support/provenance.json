@@ -31,27 +31,27 @@
         "architecture": "amd64",
         "package": "busybox",
         "from": "1.37.0-r31",
-        "version": "1.37.0-r32",
-        "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/busybox-1.37.0-r32.apk",
-        "sha256": "5aa726009dd00e4b0f07cc78b8ed7310c02dd628e2cc093cd8d2af577538b88b",
+        "version": "1.37.0-r35",
+        "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/busybox-1.37.0-r35.apk",
+        "sha256": "a3b1ce37f7196f6996a01815b530cbabbef2240880d453302b5a6e5bc9f24dc2",
         "verification": "SHA256 plus apk signature verification against pinned base Alpine keys; installation network disabled"
       },
       {
         "architecture": "amd64",
         "package": "busybox-binsh",
         "from": "1.37.0-r31",
-        "version": "1.37.0-r32",
-        "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/busybox-binsh-1.37.0-r32.apk",
-        "sha256": "d07c503fd58968b3246c37a03084f053e58aaa81e7317a89983e603e93c30b8b",
+        "version": "1.37.0-r35",
+        "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/busybox-binsh-1.37.0-r35.apk",
+        "sha256": "be137b9cc3e728ce2535d1f32eaeb7700865e7595562c61a2962913e21bf7b6e",
         "verification": "SHA256 plus apk signature verification against pinned base Alpine keys; installation network disabled"
       },
       {
         "architecture": "amd64",
         "package": "ssl_client",
         "from": "1.37.0-r31",
-        "version": "1.37.0-r32",
-        "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/ssl_client-1.37.0-r32.apk",
-        "sha256": "4e3079af6bfb7ff406283fca446100744543defdbae4baa61b1787028e4d7739",
+        "version": "1.37.0-r35",
+        "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/ssl_client-1.37.0-r35.apk",
+        "sha256": "80d68aab6e9dbab419e3c0b1db4ad09ba3bd383fcb70661508fc2f1a2625bbcf",
         "verification": "SHA256 plus apk signature verification against pinned base Alpine keys; installation network disabled"
       },
       {

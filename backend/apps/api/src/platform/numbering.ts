@@ -11,6 +11,7 @@ export const NUMBER_FORMATS: Record<string, { prefix: string; yearly: boolean; w
   projects: { prefix: 'PRJ', yearly: true, width: 4 },
   tasks: { prefix: 'TSK', yearly: false, width: 5 },
   quotations: { prefix: 'QUO', yearly: true, width: 4 },
+  payslips: { prefix: 'PSL', yearly: true, width: 5 },
 };
 
 /**

@@ -173,6 +173,24 @@ const fr = {
     "gardez au moins 5 mm de marge",
   "margins are too wide for this paper":
     "les marges sont trop larges pour ce papier",
+  "Paystub not found":
+    "Bulletin de paie introuvable.",
+  "Only draft paystubs can be edited":
+    "Seul un brouillon de bulletin peut être modifié.",
+  "Only draft paystubs can be issued":
+    "Seul un brouillon de bulletin peut être publié.",
+  "Deductions cannot exceed earnings":
+    "Les retenues ne peuvent pas dépasser les gains.",
+  "Every pay line needs a description":
+    "Chaque ligne de paie doit avoir un libellé.",
+  "The pay period must end on or after its start":
+    "La période de paie doit se terminer après son début.",
+  "This person is not active staff in your access scope":
+    "Cette personne ne fait pas partie du personnel actif de votre périmètre.",
+  "This person already has a paystub for this pay period":
+    "Cette personne a déjà un bulletin pour cette période de paie.",
+  "GNF requires whole units":
+    "Les montants en GNF doivent être des nombres entiers.",
 };
 
 const translate = (text) => (Object.hasOwn(fr, text) ? fr[text] : text);
