@@ -1,19 +1,19 @@
 import React from 'react';
-import { ArrowRight, BriefcaseBusiness, FileText, ListTodo, Plus, Users } from 'lucide-react';
+import { ArrowRight, BriefcaseBusiness, CalendarClock, FileText, ListTodo, Plus, Users } from 'lucide-react';
 import { records, workspace } from '../api.js';
 import { t } from '../i18n.js';
 import { date } from '../format.js';
 import { PageHeader, StateView, StatusBadge, useResource } from '../ui.jsx';
 import { can } from '../PilotApp.jsx';
 
-const ICONS = { customers: Users, quotations: FileText, projects: BriefcaseBusiness, tasks: ListTodo };
+const ICONS = { customers: Users, quotations: FileText, projects: BriefcaseBusiness, tasks: ListTodo, attendance: CalendarClock };
 /** Translated label when the catalog knows the metric; otherwise the server's own label. */
 function metricLabel(metric, own) {
   const key = `dashboard.metric.${metric.key}${metric.key === 'tasks' && own ? '.own' : ''}`;
   const text = t(key);
   return text === key ? metric.label : text;
 }
-const LINKS ={ customers: '/customers', quotations: '/quotations?status=PENDING', projects: '/projects?status=IN_PROGRESS', tasks: '/tasks' };
+const LINKS ={ customers: '/customers', quotations: '/quotations?status=PENDING', projects: '/projects?status=IN_PROGRESS', tasks: '/tasks', attendance: '/my-attendance' };
 
 export default function Dashboard({ session }) {
   const summary = useResource(() => workspace.dashboard(), [session.organization.id]);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildAbility, narrowestScope } from './ability';
+import { buildAbility, narrowestScope, withStaffSelfService } from './ability';
 import { MODULE } from './modules';
 import { getSystemRole } from './roles';
 import { assertKnownPermissions, PERMISSIONS } from './permissions';
@@ -181,5 +181,23 @@ describe('release RBAC matrix', () => {
     const role = getSystemRole(roleKey);
     expect(role, roleKey).toBeDefined();
     expect(role!.permissions.includes(permission), `${roleKey} × ${permission}`).toBe(allowed);
+  });
+});
+
+describe('staff self-service baseline', () => {
+  it('lets every staff role read its own attendance and pay without any other change', () => {
+    const role = { permissions: ['invoices.view'], dataScope: 'all' };
+    expect(withStaffSelfService(role)).toEqual([
+      'invoices.view',
+      'attendance.view_own',
+      'payroll.view_own',
+    ]);
+  });
+  it('gives nothing to portal customers or platform operators', () => {
+    expect(withStaffSelfService({ permissions: ['portal.view'], dataScope: 'customer' })).toEqual([
+      'portal.view',
+    ]);
+    const platform = ['platform.health.view'];
+    expect(withStaffSelfService({ permissions: platform, dataScope: 'all' })).toEqual(platform);
   });
 });

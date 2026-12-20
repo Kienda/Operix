@@ -1,6 +1,9 @@
 import React, { Suspense, useEffect, useMemo, useState } from "react";
 import {
   BriefcaseBusiness,
+  CalendarClock,
+  ReceiptText,
+  Wallet,
   FileText,
   LayoutDashboard,
   ListTodo,
@@ -37,6 +40,13 @@ import {
   ProjectList,
 } from "./screens/projects.jsx";
 import TaskList from "./screens/tasks.jsx";
+import MyAttendance from "./screens/my-attendance.jsx";
+import { MyPayslip, MyPayslips } from "./screens/my-payslips.jsx";
+import {
+  PayslipDetail,
+  PayslipEditor,
+  PayslipList,
+} from "./screens/payslips.jsx";
 import Team from "./screens/team.jsx";
 import Account from "./screens/account.jsx";
 import Commercial from "./screens/commercial.jsx";
@@ -83,6 +93,24 @@ const NAV = [
     label: "nav.tasks",
     icon: ListTodo,
     permission: "tasks.view",
+  },
+  {
+    path: "/my-attendance",
+    label: "nav.myAttendance",
+    icon: CalendarClock,
+    permission: "attendance.view_own",
+  },
+  {
+    path: "/my-payslips",
+    label: "nav.myPayslips",
+    icon: Wallet,
+    permission: "payroll.view_own",
+  },
+  {
+    path: "/payslips",
+    label: "nav.payslips",
+    icon: ReceiptText,
+    permission: "payroll.view",
   },
   {
     path: "/team",
@@ -331,6 +359,25 @@ function Shell({ session, route }) {
       );
   else if (first === "tasks" && can(session, "tasks.view"))
     screen = <TaskList session={session} query={route.query} />;
+  else if (first === "my-attendance" && can(session, "attendance.view_own"))
+    screen = <MyAttendance session={session} />;
+  else if (first === "my-payslips" && can(session, "payroll.view_own"))
+    screen = second ? (
+      <MyPayslip id={second} session={session} />
+    ) : (
+      <MyPayslips session={session} />
+    );
+  else if (first === "payslips" && can(session, "payroll.view"))
+    screen =
+      second === "new" && can(session, "payroll.process") ? (
+        <PayslipEditor session={session} />
+      ) : route.segments[2] === "edit" && can(session, "payroll.process") ? (
+        <PayslipEditor session={session} id={second} />
+      ) : second ? (
+        <PayslipDetail id={second} session={session} />
+      ) : (
+        <PayslipList session={session} />
+      );
   else if (first === "team" && can(session, "users.manage"))
     screen = <Team session={session} />;
   else
