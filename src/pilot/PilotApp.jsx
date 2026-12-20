@@ -19,6 +19,7 @@ import { auth, session as store } from "./api.js";
 import { navigate, useRoute, migrateLegacyLinks } from "./router.js";
 import { onLanguage, roleName, t } from "./i18n.js";
 import { ToastProvider } from "./ui.jsx";
+import { HelpButton } from "./help.jsx";
 import {
   AcceptInvite,
   ForgotPassword,
@@ -562,6 +563,7 @@ function Shell({ session, route }) {
             )}
           <React.Fragment key={session.role?.id}>{screen}</React.Fragment>
         </main>
+        {!mfaGate && <HelpButton session={session} path={`/${first ?? ""}`} />}
       </div>
     </div>
   );

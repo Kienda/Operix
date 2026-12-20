@@ -406,3 +406,28 @@ h1, h2, h3 { font-family: var(--px-font-display); }
 .px-auth .px-password-toggle:focus-visible { outline-color: var(--px-teal-bright); }
 
 .px-password input::-ms-reveal { display: none; }
+
+/* ---------- help */
+.px-help-btn { position: fixed; right: 20px; bottom: 20px; z-index: 40; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 18px 0 14px; border: 0; border-radius: 999px; background: var(--px-teal-ink); color: #fff; font: inherit; font-weight: 600; cursor: pointer; box-shadow: 0 8px 24px rgb(15 23 42 / 0.25); }
+.px-help-btn:hover { background: var(--px-teal-ink-2); }
+.px-help-btn:focus-visible { outline: 3px solid var(--px-gold); outline-offset: 2px; }
+.px-help-btn svg { width: 20px; height: 20px; }
+.px-toasts { bottom: 80px; }
+.px-help { margin: 0 0 0 auto; width: min(560px, 100vw); max-width: 100vw; height: 100dvh; max-height: 100dvh; padding: 0; border: 0; background: #fff; color: inherit; box-shadow: -12px 0 40px rgb(15 23 42 / 0.25); }
+.px-help::backdrop { background: rgb(15 23 42 / 0.5); }
+.px-help-body { padding: 20px 24px 32px; display: grid; gap: 12px; }
+.px-help-body header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.px-help-body h2 { margin: 0; font-size: 1.35rem; }
+.px-help-body h3 { margin: 12px 0 6px; font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; color: var(--px-teal-ink); }
+.px-help-topic { border: 1px solid var(--px-line); border-radius: 12px; padding: 0 16px; margin-bottom: 8px; }
+.px-help-topic > summary { cursor: pointer; padding: 14px 0; font-weight: 600; }
+.px-help-topic[open] { padding-bottom: 16px; }
+.px-help-topic p { margin: 0 0 10px; }
+.px-help-topic ol { margin: 0 0 12px; padding-left: 22px; display: grid; gap: 8px; line-height: 1.5; }
+.px-help-picture { display: block; width: 100%; height: auto; border: 1px solid var(--px-line); border-radius: 8px; }
+.px-help-more { margin-top: 8px; color: var(--px-muted, #475569); }
+@media (max-width: 640px) {
+  .px-help-btn { right: 14px; bottom: 14px; padding: 0 14px; }
+  .px-help-body { padding: 16px 16px 28px; }
+}
+@media print { .px-help-btn, .px-help { display: none !important; } }

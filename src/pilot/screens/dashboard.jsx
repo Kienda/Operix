@@ -9,7 +9,9 @@ import { can } from '../PilotApp.jsx';
 const ICONS = { customers: Users, quotations: FileText, projects: BriefcaseBusiness, tasks: ListTodo, attendance: CalendarClock };
 /** Translated label when the catalog knows the metric; otherwise the server's own label. */
 function metricLabel(metric, own) {
-  const key = `dashboard.metric.${metric.key}${metric.key === 'tasks' && own ? '.own' : ''}`;
+  // Money figures come once per currency (receivables-GNF); the label is the same for each.
+  const base = metric.key.replace(/-[A-Z]{3}$/, '');
+  const key = `dashboard.metric.${base}${base === 'tasks' && own ? '.own' : ''}`;
   const text = t(key);
   return text === key ? metric.label : text;
 }
