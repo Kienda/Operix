@@ -1,0 +1,55 @@
+name: Help pictures (temporary)
+on:
+  push:
+    branches: [ci/help-pictures]
+permissions:
+  contents: read
+jobs:
+  pictures:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16-bookworm
+        env:
+          POSTGRES_DB: operix_test
+          POSTGRES_USER: operix_test
+          POSTGRES_PASSWORD: disposable-ci-only
+        ports: ['55439:5432']
+        options: --health-cmd "pg_isready -U operix_test -d operix_test" --health-interval 5s --health-retries 20
+      mailpit:
+        image: axllent/mailpit:v1.27
+        ports: ['11025:1025', '18025:8025']
+    env:
+      CI: 'true'
+      TEST_DATABASE_URL: postgresql://operix_test:disposable-ci-only@127.0.0.1:55439/operix_test
+      P0_TEST_DATABASE_URL: postgresql://operix_test:disposable-ci-only@127.0.0.1:55439/operix_test
+      QA_TEST_DATABASE_URL: postgresql://operix_test:disposable-ci-only@127.0.0.1:55439/operix_test
+      DATABASE_URL: postgresql://operix_test:disposable-ci-only@127.0.0.1:55439/operix_test
+      TEST_SMTP_PORT: '11025'
+      MAILPIT_URL: http://127.0.0.1:18025
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: {node-version: '24'}
+      - name: Install locked dependencies
+        run: |
+          npm ci
+          npm install --global pnpm@11.1.3
+          pnpm --dir backend install --frozen-lockfile
+          # The legacy P0 harness reads this file even with URL overrides.
+          printf 'DATABASE_URL=%s\n' "$DATABASE_URL" > backend/.env
+      - name: Backend build
+        run: pnpm --dir backend build --force
+      - name: Pictures from the invented company
+        run: |
+          npx playwright install --with-deps chromium
+          npm run help:screenshots
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: ${{ always() }}
+        with:
+          name: pictures
+          path: |
+            public/guide
+            e2e/evidence/tour
+            test-results

@@ -29,7 +29,7 @@ test.describe.configure({ mode: "serial" });
 const PICTURES = process.env.HELP_SCREENSHOTS === "1";
 const password = `Synthetic-${randomBytes(16).toString("hex")}`;
 const people = {};
-let org, branch, quotation, project;
+let org, branch, quotation, project, order;
 
 async function call(who, method, path, body) {
   if (!who.token) {
@@ -112,15 +112,44 @@ test.beforeAll(async () => {
     module: "tasks", type: "task", name: "Préparer les murs", status: "PENDING", branchId: branch.id,
     data: { projectId: project.id, priority: "high", assigneeUserId: people.employee.id },
   });
-  await call(owner, "POST", "/commercial/invoices", {
-    requestId: randomUUID(), customerId: customer.id, branchId: branch.id, currency: "GNF", taxRate: "18",
-    kind: "invoice",
-    items: [{ description: "Peinture des murs", unit: "m²", quantity: "120", unitPrice: "25000" }],
+  const invoice = (dueAt, items) =>
+    call(owner, "POST", "/commercial/invoices", {
+      requestId: randomUUID(), customerId: customer.id, branchId: branch.id, currency: "GNF", taxRate: "18",
+      kind: "invoice", dueAt, items,
+    });
+  await invoice("2026-01-31", [{ description: "Peinture des murs", unit: "m²", quantity: "120", unitPrice: "25000" }]);
+  const paid = await invoice("2030-01-31", [{ description: "Pose de carrelage", unit: "m²", quantity: "40", unitPrice: "90000" }]);
+  const payment = await call(owner, "POST", "/finance/payments", {
+    amount: "4248000", method: "Orange Money", reference: "OM-EXEMPLE", number: `PAY-${randomUUID().slice(0, 8)}`,
+    receivedAt: new Date().toISOString(), currency: "GNF", customerId: customer.id, branchId: branch.id,
+    allocations: [{ invoiceId: paid.id, amount: "4248000" }],
   });
-  await call(owner, "POST", "/inventory/items", {
-    code: "PEI-001", name: "Peinture blanche 20 L", category: "general", unit: "piece",
-    currency: "GNF", branchId: branch.id, minimumStock: "5", cost: "350000",
+  await call(owner, "POST", `/finance/payments/${payment.id}/verify`);
+  const items = [];
+  for (const [code, name, minimumStock, cost, salePrice, quantity] of [
+    ["PEI-001", "Peinture blanche 20 L", "5", "350000", "420000", "3"],
+    ["CAR-002", "Carreau 60 × 60", "20", "45000", "60000", "180"],
+  ]) {
+    const item = await call(owner, "POST", "/inventory/items", {
+      code, name, category: "Matériaux", unit: "piece", currency: "GNF", branchId: branch.id, minimumStock, cost, salePrice,
+    });
+    await call(owner, "POST", `/inventory/items/${item.id}/movements`, { type: "INITIAL", quantity, idempotencyKey: randomUUID() });
+    items.push(item);
+  }
+  const supplier = await call(owner, "POST", "/records", {
+    module: "suppliers", type: "supplier", name: "Grossiste Exemple", branchId: branch.id,
+    data: { phone: "+224 600 00 00 09", city: "Conakry", category: "Matériaux" },
   });
+  for (const [name, stage] of [["Boutique Exemple", "qualified"], ["Hôtel Exemple", "new"]])
+    await call(owner, "POST", "/records", {
+      module: "leads", type: "lead", name, branchId: branch.id,
+      data: { contactName: "Mariam Exemple", phone: "+224 600 00 00 07", stage, estimatedValue: "2500000", currency: "GNF" },
+    });
+  order = await call(owner, "POST", "/records", {
+    module: "purchase-orders", type: "purchase_order", name: "Réassort", branchId: branch.id,
+    data: { supplierId: supplier.id, currency: "GNF", items: [{ itemId: items[0].id, quantity: "20", unitPrice: "350000" }] },
+  });
+  await call(owner, "POST", `/purchase-orders/${order.id}/send`, {});
   const slip = (number, start, end) =>
     db.businessRecord.create({
       data: {
@@ -257,7 +286,8 @@ test("guide pictures are refreshed from the invented company", async ({ page }) 
       ["dashboard", "/dashboard"], ["customers", "/customers"], ["quotations", `/quotations/${quotation.id}`],
       ["commercial", "/commercial"], ["documents", "/documents"], ["projects", `/projects/${project.id}`],
       ["tasks", "/tasks"], ["payslips", "/payslips"], ["team", "/team"],
-      ["inventory", "/inventory"], ["account", "/account"],
+      ["inventory", "/inventory"], ["account", "/account"], ["leads", "/leads"], ["suppliers", "/suppliers"],
+      ["purchase-orders", `/purchase-orders?open=${order.id}`], ["reports", "/reports"],
     ]) {
       await open(page, path);
       await picture(page, id, language);
@@ -270,4 +300,57 @@ test("guide pictures are refreshed from the invented company", async ({ page }) 
     }
     await page.evaluate(() => localStorage.clear());
   }
+});
+
+test("tour of every screen for a visual check", async ({ page }) => {
+  test.skip(!PICTURES);
+  test.setTimeout(900000);
+  mkdirSync("e2e/evidence/tour", { recursive: true });
+  const problems = [];
+  page.on("pageerror", (e) => problems.push(e.message));
+  page.on("console", (m) => m.type() === "error" && problems.push(m.text()));
+  const invoices = await call(people.owner, "GET", "/finance/invoices");
+  const customers = await call(people.owner, "GET", "/records/customers?page=1&limit=100");
+  const paths = [
+    ["dashboard", "/dashboard"], ["invoices", "/commercial"], ["invoice", `/commercial?open=${invoices[0].id}`], ["invoice-new", "/commercial?new=1"],
+    ["payments", "/commercial?tab=payments"], ["statement", "/commercial?tab=statement"], ["sales-settings", "/commercial?tab=settings"],
+    ["customers", "/customers"], ["customer", `/customers/${customers.data[0].id}`], ["leads", "/leads"], ["quotations", "/quotations"], ["quotation", `/quotations/${quotation.id}`],
+    ["quotation-new", "/quotations/new"], ["inventory", "/inventory"], ["product-new", "/inventory?new=1"], ["suppliers", "/suppliers"], ["orders", "/purchase-orders"], ["order", `/purchase-orders?open=${order.id}`],
+    ["reports", "/reports"], ["projects", "/projects"], ["project", `/projects/${project.id}`], ["tasks", "/tasks"], ["team", "/team"], ["documents", "/documents"], ["account", "/account"],
+  ];
+  for (const [size, width, height] of [["pc", 1280, 860], ["phone", 390, 844]]) {
+    await page.setViewportSize({ width, height });
+    if (size === "pc") {
+      await page.goto(env.web);
+      await page.screenshot({ path: "e2e/evidence/tour/landing-pc.png", fullPage: true });
+      await signIn(page, people.owner, "fr");
+    }
+    for (const [id, path] of paths) {
+      try {
+        await page.goto(`${env.web}${path}`);
+        await expect(page.locator("#px-main h1").first()).toBeVisible();
+        await expect(page.locator('#px-main [role="status"].px-state')).toHaveCount(0, { timeout: 8000 });
+      } catch (e) {
+        problems.push(`${id}-${size}: ${e.message.slice(0, 200)}`);
+      }
+      await page.waitForTimeout(350);
+      const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      if (wide > 0) problems.push(`${id}-${size}: ${wide}px too wide`);
+      await page.screenshot({ path: `e2e/evidence/tour/${id}-${size}.png`, fullPage: !/new/.test(id), animations: "disabled" });
+    }
+    await page.goto(`${env.web}/dashboard`);
+    await expect(page.locator("#px-main h1").first()).toBeVisible();
+    if (size === "phone") {
+      await page.getByRole("button", { name: "Ouvrir le menu" }).click();
+      await page.waitForTimeout(350);
+      await page.screenshot({ path: "e2e/evidence/tour/menu-phone.png" });
+      await page.keyboard.press("Escape");
+    }
+    await page.keyboard.press("Control+k");
+    await page.keyboard.type("exemple");
+    await page.waitForTimeout(1200);
+    await page.screenshot({ path: `e2e/evidence/tour/find-${size}.png` });
+  }
+  const { writeFileSync } = await import("node:fs");
+  writeFileSync("e2e/evidence/tour/problems.txt", problems.join("\n"));
 });
