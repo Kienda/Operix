@@ -128,11 +128,16 @@ for (const language of ["en", "fr"])
       .click();
     await page
       .getByRole("link", {
-        name: language === "fr" ? "Documents et ventes" : "Documents & sales",
+        name: language === "fr" ? "Factures et paiements" : "Invoices & payments",
       })
       .click();
     const create = language === "fr" ? "Émettre la facture" : "Issue invoice";
-    await page.getByRole("button", { name: create, exact: true }).click();
+    await page
+      .getByRole("button", {
+        name: language === "fr" ? "Nouvelle facture" : "New invoice",
+        exact: true,
+      })
+      .click();
     await expect(
       page.getByRole("combobox", {
         name: language === "fr" ? "Client" : "Customer",

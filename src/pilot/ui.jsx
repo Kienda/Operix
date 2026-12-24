@@ -1,15 +1,19 @@
 import React, { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Loader2, RotateCcw, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ChevronDown, Inbox, Loader2, RotateCcw, X } from 'lucide-react';
 import { t } from './i18n.js';
 
 // ---------------------------------------------------------------- data loading
-/** Loads on mount / when `deps` change; never shows stale data from a previous key. */
-export function useResource(load, deps) {
+/**
+ * Loads on mount / when `deps` change; never shows stale data from a previous key.
+ * With `keep`, the previous rows stay on screen until the new ones arrive, so a list does
+ * not blink after an action. Use it where every request reads the same kind of list.
+ */
+export function useResource(load, deps, { keep = false } = {}) {
   const [state, setState] = useState({ loading: true, error: null, data: null });
   const [nonce, setNonce] = useState(0);
   useEffect(() => {
     let live = true;
-    setState({ loading: true, error: null, data: null });
+    setState((s) => (keep && s.data ? s : { loading: true, error: null, data: null }));
     load()
       .then((data) => live && setState({ loading: false, error: null, data }))
       .catch((error) => live && setState({ loading: false, error, data: null }));
@@ -45,26 +49,106 @@ export function StateView({ resource, empty, isEmpty, children }) {
       </div>
     );
   if (isEmpty?.(resource.data))
-    return <div className="px-state">{empty}</div>;
+    return (
+      <div className="px-state">
+        <Inbox aria-hidden="true" />
+        {empty}
+      </div>
+    );
   return children(resource.data);
+}
+
+/** Keeps the menu usable when one screen fails, and offers the way out. */
+export class ErrorBoundary extends React.Component {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <div className="px-state px-state-error" role="alert">
+        <AlertTriangle aria-hidden="true" />
+        <b>{t('common.screenFailed')}</b>
+        <span>{t('common.screenFailedHint')}</span>
+        <button type="button" className="px-btn px-btn-secondary" onClick={() => window.location.reload()}>
+          <RotateCcw aria-hidden="true" /> {t('common.reload')}
+        </button>
+      </div>
+    );
+  }
+}
+
+/** Sections of one screen. Buttons, because they change the view and not the address. */
+export function Tabs({ label, items, value, onChange }) {
+  return (
+    <div className="px-tabs" role="group" aria-label={label}>
+      {items.map((item) => (
+        <button key={item.key} type="button" aria-pressed={value === item.key} onClick={() => onChange(item.key)}>
+          {item.label}
+          {item.count > 0 && <span className="px-count">{item.count}</span>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** A button that opens a short list of links; closes on choice, Escape or an outside click. */
+export function Menu({ label, icon: Icon, items, className = '' }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const outside = (event) => !ref.current?.contains(event.target) && setOpen(false);
+    const escape = (event) => {
+      if (event.key !== 'Escape') return;
+      setOpen(false);
+      ref.current?.querySelector('button')?.focus();
+    };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [open]);
+  if (!items.length) return null;
+  return (
+    <div className={`px-menu ${className}`} ref={ref}>
+      <button type="button" className="px-btn px-btn-primary" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+        {Icon && <Icon aria-hidden="true" />} <span>{label}</span> <ChevronDown aria-hidden="true" />
+      </button>
+      {open && (
+        <ul onClick={() => setOpen(false)}>
+          {items.map(({ href, label: text, icon: ItemIcon }) => (
+            <li key={href}>
+              <a href={href}>
+                {ItemIcon && <ItemIcon aria-hidden="true" />} {text}
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
 }
 
 // ---------------------------------------------------------------- toasts
 const ToastContext = createContext(() => {});
 export function ToastProvider({ children }) {
   const [items, setItems] = useState([]);
-  const push = useCallback((message) => {
+  const push = useCallback((message, tone = 'success') => {
     const id = Math.random().toString(36).slice(2);
-    setItems((list) => [...list, { id, message }]);
-    window.setTimeout(() => setItems((list) => list.filter((i) => i.id !== id)), 5000);
+    setItems((list) => [...list, { id, message, tone }]);
+    window.setTimeout(() => setItems((list) => list.filter((i) => i.id !== id)), tone === 'error' ? 9000 : 5000);
   }, []);
   return (
     <ToastContext.Provider value={push}>
       {children}
       <div className="px-toasts" role="status" aria-live="polite">
         {items.map((item) => (
-          <div className="px-toast" key={item.id}>
-            <CheckCircle2 aria-hidden="true" />
+          <div className={`px-toast px-toast-${item.tone}`} key={item.id}>
+            {item.tone === 'error' ? <AlertTriangle aria-hidden="true" /> : <CheckCircle2 aria-hidden="true" />}
             {item.message}
           </div>
         ))}
@@ -79,6 +163,8 @@ const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:n
 
 export function Dialog({ title, description, onClose, children, wide = false }) {
   const ref = useRef(null);
+  // A stray click beside the window must not throw away what was typed in it.
+  const typed = useRef(false);
   const titleId = useId();
   const descId = useId();
   const close = useRef(onClose);
@@ -115,9 +201,12 @@ export function Dialog({ title, description, onClose, children, wide = false }) 
     };
   }, []);
   return (
-    <div className="px-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="px-backdrop" onMouseDown={(e) => e.target === e.currentTarget && !typed.current && onClose()}>
       <div
         ref={ref}
+        onInput={() => {
+          typed.current = true;
+        }}
         className={`px-dialog ${wide ? 'px-dialog-wide' : ''}`}
         role="dialog"
         aria-modal="true"
@@ -205,6 +294,45 @@ export function Field({ label, hint, error, required, children }) {
     </div>
   );
 }
+const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+
+/** Pick a colour from the swatch or type its hex code; both edit the same `#rrggbb` value. */
+export function ColorInput({ value, onChange, fallback = '#07354a', ...props }) {
+  const code = value ?? '';
+  const type = (raw) => {
+    const text = raw.trim();
+    onChange(text && `#${text.replace(/^#+/, '')}`.slice(0, 7));
+  };
+  // Complete the #abc shorthand, which the API does not accept, and drop a lone "#".
+  const finish = () => {
+    if (code === '#') onChange('');
+    else if (/^#[0-9a-f]{3}$/i.test(code)) onChange(code.replace(/[0-9a-f]/gi, '$&$&'));
+  };
+  return (
+    <div className="px-color">
+      <input
+        type="color"
+        aria-label={t('common.pickColor')}
+        title={t('common.pickColor')}
+        value={HEX_COLOR.test(code) ? code.toLowerCase() : fallback}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      <input
+        {...props}
+        type="text"
+        value={code}
+        placeholder={fallback}
+        pattern="#[0-9a-fA-F]{6}"
+        title={t('common.colorCode')}
+        autoComplete="off"
+        spellCheck={false}
+        onChange={(e) => type(e.target.value)}
+        onBlur={finish}
+      />
+    </div>
+  );
+}
+
 export const FormError = ({ children }) => (
   <div className="px-alert px-alert-error" role="alert">
     <AlertTriangle aria-hidden="true" />
@@ -222,7 +350,11 @@ const STATUS_TONE = {
   ACTIVE: 'green', APPROVED: 'green', COMPLETED: 'green',
   IN_PROGRESS: 'blue', PENDING: 'amber', DRAFT: 'gray',
   CANCELLED: 'red', ARCHIVED: 'gray', SUSPENDED: 'red',
+  ISSUED: 'blue', PARTIAL: 'amber', PAID: 'green', OVERDUE: 'red',
+  PENDING_VERIFICATION: 'amber', VERIFIED: 'green', REJECTED: 'red',
+  REVERSED: 'red', REFUNDED: 'gray', PARTIALLY_REFUNDED: 'gray',
 };
+const STATUS_PREFIX = { tasks: 'task', projects: 'project', customers: 'customer', invoices: 'invoice', payments: 'payment', 'purchase-orders': 'order' };
 /** Always a visible text label; color is supplementary. */
 export function StatusBadge({ module, status, data }) {
   const key = statusKey(module, status, data);
@@ -235,7 +367,7 @@ export function statusKey(module, status, data = {}) {
     return `quote.status.${status}`;
   }
   if (module === 'projects' && status === 'PENDING') return data.holdReason ? 'project.status.ON_HOLD' : 'project.status.PENDING';
-  return `${module === 'tasks' ? 'task' : module === 'projects' ? 'project' : module === 'customers' ? 'customer' : 'common'}.status.${status}`;
+  return `${STATUS_PREFIX[module] ?? 'common'}.status.${status}`;
 }
 
 export function PageHeader({ eyebrow, title, description, actions }) {

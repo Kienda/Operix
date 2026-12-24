@@ -4,52 +4,6 @@
   flex-wrap: wrap;
   margin-bottom: 20px;
 }
-.cx-form {
-  padding: 24px;
-  margin: 16px 0;
-  display: grid;
-  gap: 16px;
-}
-.cx-field {
-  display: grid;
-  gap: 6px;
-  min-width: 0;
-}
-.cx-field input,
-.cx-field select {
-  width: 100%;
-  min-height: 44px;
-  border: 1px solid #b8c7cc;
-  border-radius: 8px;
-  padding: 10px;
-  background: white;
-  color: #173341;
-}
-.cx-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: 12px;
-}
-.cx-grid fieldset {
-  min-width: 0;
-}
-.cx-table {
-  overflow-x: auto;
-}
-.cx-table table {
-  width: 100%;
-  border-collapse: collapse;
-  background: white;
-}
-.cx-table td,
-.cx-table th {
-  padding: 14px;
-  text-align: left;
-  border-bottom: 1px solid #dce4e8;
-}
-.cx-table small {
-  display: block;
-}
 .cx-document {
   background: white;
   color: #152c39;
@@ -73,6 +27,17 @@
 .cx-document h2 {
   font-size: 21px;
   color: var(--document-color);
+}
+.cx-document .cx-void {
+  width: fit-content;
+  margin: 16px 0 0 auto;
+  padding: 6px 16px;
+  border: 3px solid #b3261e;
+  color: #b3261e;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  transform: rotate(-4deg);
 }
 .cx-document p {
   white-space: pre-wrap;
@@ -146,30 +111,21 @@
     padding: 5px;
     font-size: 11px;
   }
-  .cx-form {
-    padding: 16px;
-  }
   .cx-document h1 {
     font-size: 20px;
   }
 }
 @media print {
-  body:has(.cx-document) * {
-    visibility: hidden;
-  }
-  body:has(.cx-document) .cx-document,
-  body:has(.cx-document) .cx-document * {
-    visibility: visible;
+  /* Only the document reaches the paper; hidden parts take no space, so no blank page follows. */
+  body:has(.cx-document)
+    *:not(:has(.cx-document)):not(.cx-document):not(.cx-document *) {
+    display: none !important;
   }
   .cx-document {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
     max-width: none;
-    box-shadow: none;
     margin: 0;
     padding: 12mm;
+    box-shadow: none;
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
   }
@@ -200,11 +156,4 @@
   max-width: 100px;
   max-height: 80px;
   object-fit: contain;
-}
-
-@media print {
-  .cx-document,
-  .cx-document * {
-    font-family: Arial, sans-serif !important;
-  }
 }

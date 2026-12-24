@@ -1527,7 +1527,7 @@ describe('every sold plan delivers what its card promises', () => {
         'sales_manager',
         'sales_representative',
         ...(stock ? ['inventory_manager'] : []),
-        ...(projects ? ['project_manager'] : []),
+        ...(projects ? ['employee', 'project_manager'] : []),
         ...(branches === 1 ? [] : ['branch_manager']),
       ].sort(),
     );

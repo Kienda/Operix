@@ -18,24 +18,41 @@ const escape = (value: string) =>
     (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!,
   );
 
-/** Minimal, accessible transactional layout; every interpolated value is escaped. */
-export function actionMail(input: {
+interface MailText {
   heading: string;
   intro: string;
   action: string;
-  url: string;
   footer: string;
-}): Pick<OutgoingMail, 'text' | 'html'> {
+}
+
+const plain = (part: MailText, url: string) =>
+  `${part.heading}\n\n${part.intro}\n\n${part.action}: ${url}\n\n${part.footer}`;
+
+const block = (
+  part: MailText,
+  url: string,
+) => `<h1 style="font-size:20px;margin:0 0 12px">${escape(part.heading)}</h1>
+<p style="font-size:15px;line-height:1.6;margin:0 0 24px">${escape(part.intro)}</p>
+<p style="margin:0 0 24px"><a href="${escape(url)}" style="display:inline-block;background:#0f766e;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:8px;font-weight:bold">${escape(part.action)}</a></p>
+<p style="font-size:13px;line-height:1.5;color:#475569;margin:0">${escape(part.footer)}</p>`;
+
+/**
+ * Minimal, accessible transactional layout; every interpolated value is escaped.
+ * With `en`, the main text is French and the English version follows: the reader's
+ * language is not known before their first sign-in.
+ */
+export function actionMail(
+  input: MailText & { url: string; en?: MailText },
+): Pick<OutgoingMail, 'text' | 'html'> {
+  const { url, en } = input;
   return {
-    text: `${input.heading}\n\n${input.intro}\n\n${input.action}: ${input.url}\n\n${input.footer}`,
-    html: `<!doctype html><html lang="en"><body style="margin:0;background:#f4f6fb;font-family:Arial,sans-serif;color:#0c1630">
+    text: [input, ...(en ? [en] : [])].map((part) => plain(part, url)).join('\n\n---\n\n'),
+    html: `<!doctype html><html lang="${en ? 'fr' : 'en'}"><body style="margin:0;background:#f4f6fb;font-family:Arial,sans-serif;color:#0f172a">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 16px">
 <table role="presentation" width="100%" style="max-width:520px;background:#ffffff;border-radius:10px;padding:32px">
 <tr><td><p style="margin:0 0 24px;font-weight:bold;font-size:18px">Operix</p>
-<h1 style="font-size:20px;margin:0 0 12px">${escape(input.heading)}</h1>
-<p style="font-size:15px;line-height:1.6;margin:0 0 24px">${escape(input.intro)}</p>
-<p style="margin:0 0 24px"><a href="${escape(input.url)}" style="display:inline-block;background:#3157f5;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:6px;font-weight:bold">${escape(input.action)}</a></p>
-<p style="font-size:13px;line-height:1.5;color:#5b6478;margin:0">${escape(input.footer)}</p>
+${block(input, url)}
+${en ? `<div lang="en" style="margin-top:32px;border-top:1px solid #e2e8f0;padding-top:32px">${block(en, url)}</div>` : ''}
 </td></tr></table></td></tr></table></body></html>`,
   };
 }

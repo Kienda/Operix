@@ -1,8 +1,9 @@
 import React, { useState } from "react";
 import { api } from "../api.js";
+import { date } from "../format.js";
 import { lt } from "../launch-i18n.js";
 import { StateView, useResource } from "../ui.jsx";
-import { DocumentPreview } from "./commercial.jsx";
+import { DocumentPreview } from "./document-preview.jsx";
 import { Button, Select, Input, has, post, useAction } from "./launch-ui.jsx";
 
 // Loaded on demand: most screens never draw a personalized document.
@@ -10,20 +11,6 @@ const SharedStudioDocument = React.lazy(() =>
   import("./studio.jsx").then((m) => ({ default: m.SharedStudioDocument })),
 );
 
-export function exportDocument(document) {
-  const safe = { ...document };
-  delete safe.shareKind;
-  delete safe.shareResourceId;
-  const blob = new Blob([JSON.stringify(safe, null, 2)], {
-      type: "application/json",
-    }),
-    url = URL.createObjectURL(blob),
-    link = window.document.createElement("a");
-  link.href = url;
-  link.download = `${String(document.number ?? document.kind).replace(/[^a-zA-Z0-9_-]/g, "-")}.json`;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
 export function DocumentActions({ document, session }) {
   const shares = useResource(
     () =>
@@ -46,9 +33,6 @@ export function DocumentActions({ document, session }) {
     action = useAction();
   return (
     <section className="lx-card">
-      <Button onClick={() => exportDocument(document)}>
-        {lt("exportDocument")}
-      </Button>
       <StateView resource={shares}>
         {(rows) => (
           <div>
@@ -67,7 +51,7 @@ export function DocumentActions({ document, session }) {
                         ? "anyoneWithLink"
                         : "recipientOnly",
                     )}{" "}
-                    · {new Date(r.expiresAt).toLocaleString()}
+                    · {date(r.expiresAt)}
                   </span>
                   <Button
                     onClick={() =>
@@ -165,7 +149,7 @@ export function DocumentActions({ document, session }) {
             onChange={() => {}}
             readOnly
           />
-          <p>{share.expiresAt}</p>
+          <p>{date(share.expiresAt)}</p>
           <div className="lx-tabs">
             <Button
               onClick={() =>
@@ -215,9 +199,6 @@ export default function SharedDocument({ token, external = false }) {
           <>
             <div className="lx-tabs">
               <Button onClick={() => window.print()}>{lt("print")}</Button>
-              <Button onClick={() => exportDocument(data.document)}>
-                {lt("exportDocument")}
-              </Button>
             </div>
             <p>{lt(external ? "publicShareNotice" : "privateShareNotice")}</p>
             <DocumentPreview document={data.document} />

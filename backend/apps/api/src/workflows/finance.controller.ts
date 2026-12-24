@@ -8,6 +8,7 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Query,
   Req,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
@@ -17,14 +18,17 @@ import {
   IsArray,
   IsDateString,
   IsIn,
+  IsInt,
   IsOptional,
   IsString,
   IsUUID,
+  Max,
   MaxLength,
+  Min,
   MinLength,
   ValidateNested,
 } from 'class-validator';
-import { Prisma } from '@operix/database';
+import { PaymentStatus, Prisma } from '@operix/database';
 import { DatabaseService } from '../platform/database.module';
 import { documentNumber } from '../platform/numbering';
 import { serializable } from '../platform/transaction';
@@ -62,6 +66,40 @@ class PaymentDto {
   @ValidateNested({ each: true })
   @Type(() => AllocationDto)
   allocations!: AllocationDto[];
+}
+
+class LedgerQuery {
+  @IsOptional() @IsString() @MaxLength(100) search?: string;
+  @IsOptional() @IsUUID() customerId?: string;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100_000) page?: number;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100) limit?: number;
+}
+class InvoiceQuery extends LedgerQuery {
+  /** OPEN and OVERDUE are views over the balance and due date, not stored statuses. */
+  @IsOptional()
+  @IsIn(['OPEN', 'OVERDUE', 'DRAFT', 'ISSUED', 'PARTIAL', 'PAID', 'CANCELLED'])
+  status?: string;
+}
+class ReportQuery {
+  @IsDateString({ strict: true }) from!: string;
+  @IsDateString({ strict: true }) to!: string;
+  @IsIn(['USD', 'EUR', 'GNF']) currency!: string;
+}
+class PaymentQuery extends LedgerQuery {
+  @IsOptional() @IsIn(Object.values(PaymentStatus)) status?: PaymentStatus;
+}
+
+const ZERO = new Prisma.Decimal(0);
+const DAY = 86_400_000;
+/** Due dates are stored as midnight UTC of a calendar day: due today is not overdue yet. */
+const startOfToday = (now = new Date()) =>
+  new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+const OPEN_INVOICE = { status: { notIn: ['PAID', 'CANCELLED'] } };
+function invoiceStatus(status?: string): Prisma.InvoiceWhereInput[] {
+  if (!status) return [];
+  if (status === 'OPEN') return [OPEN_INVOICE];
+  if (status === 'OVERDUE') return [OPEN_INVOICE, { dueAt: { lt: startOfToday() } }];
+  return [{ status }];
 }
 
 type StoredPayment = Prisma.PaymentGetPayload<{ include: { allocations: true } }>;
@@ -102,13 +140,33 @@ async function customer(
 export class FinanceController {
   constructor(private readonly db: DatabaseService) {}
 
+  /** Without `page`, the latest rows as an array (earlier clients); with it, a filtered page. */
   @RequirePermissions('invoices.view')
   @Get('invoices')
-  async listInvoices(@Req() r: AuthenticatedRequest) {
+  async listInvoices(@Req() r: AuthenticatedRequest, @Query() q: InvoiceQuery = {}) {
+    const scope = financialWhere(r.auth);
+    const search = q.search?.trim();
+    const filters: Prisma.InvoiceWhereInput[] = [
+      ...invoiceStatus(q.status),
+      ...(q.customerId ? [{ customerId: q.customerId }] : []),
+      ...(search
+        ? [
+            {
+              OR: [
+                { number: { contains: search, mode: 'insensitive' as const } },
+                { customer: { name: { contains: search, mode: 'insensitive' as const } } },
+              ],
+            },
+          ]
+        : []),
+    ];
+    const where: Prisma.InvoiceWhereInput = filters.length ? { AND: [scope, ...filters] } : scope;
+    const take = q.limit ?? (q.page ? 25 : 100);
     const rows = await this.db.invoice.findMany({
-      where: financialWhere(r.auth),
-      take: 100,
-      orderBy: { createdAt: 'desc' },
+      where,
+      take,
+      skip: ((q.page ?? 1) - 1) * take,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       select: {
         id: true,
         customerId: true,
@@ -119,9 +177,20 @@ export class FinanceController {
         paid: true,
         status: true,
         dueAt: true,
+        createdAt: true,
+        customer: { select: { name: true } },
       },
     });
-    return rows.map((row) => ({ ...row, outstanding: row.total.sub(row.paid).toFixed() }));
+    const today = startOfToday();
+    const data = rows.map(({ customer: payer, ...row }) => ({
+      ...row,
+      customerName: payer?.name ?? null,
+      outstanding: row.total.sub(row.paid).toFixed(),
+      overdue: !!row.dueAt && row.dueAt < today && !['PAID', 'CANCELLED'].includes(row.status),
+    }));
+    if (!q.page) return data;
+    const total = await this.db.invoice.count({ where });
+    return { data, meta: { page: q.page, limit: take, total, pages: Math.ceil(total / take) } };
   }
 
   @RequirePermissions('invoices.view')
@@ -149,11 +218,28 @@ export class FinanceController {
 
   @RequirePermissions('payments.view')
   @Get('payments')
-  listPayments(@Req() r: AuthenticatedRequest) {
-    return this.db.payment.findMany({
-      where: financialWhere(r.auth),
-      take: 100,
-      orderBy: { createdAt: 'desc' },
+  async listPayments(@Req() r: AuthenticatedRequest, @Query() q: PaymentQuery = {}) {
+    const scope = financialWhere(r.auth);
+    const search = q.search?.trim();
+    const contains = { contains: search, mode: 'insensitive' as const };
+    const filters: Prisma.PaymentWhereInput[] = [
+      ...(q.status ? [{ status: q.status }] : []),
+      ...(q.customerId ? [{ customerId: q.customerId }] : []),
+      ...(search
+        ? [
+            {
+              OR: [{ number: contains }, { reference: contains }, { customer: { name: contains } }],
+            },
+          ]
+        : []),
+    ];
+    const where: Prisma.PaymentWhereInput = filters.length ? { AND: [scope, ...filters] } : scope;
+    const take = q.limit ?? (q.page ? 25 : 100);
+    const rows = await this.db.payment.findMany({
+      where,
+      take,
+      skip: ((q.page ?? 1) - 1) * take,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       select: {
         id: true,
         customerId: true,
@@ -161,10 +247,23 @@ export class FinanceController {
         number: true,
         currency: true,
         amount: true,
+        method: true,
+        reference: true,
         status: true,
         receivedAt: true,
+        verifiedAt: true,
+        customer: { select: { name: true } },
+        allocations: { select: { invoice: { select: { number: true } } } },
       },
     });
+    const data = rows.map(({ customer: payer, allocations, ...row }) => ({
+      ...row,
+      customerName: payer?.name ?? null,
+      invoices: (allocations ?? []).map((a) => a.invoice.number),
+    }));
+    if (!q.page) return data;
+    const total = await this.db.payment.count({ where });
+    return { data, meta: { page: q.page, limit: take, total, pages: Math.ceil(total / take) } };
   }
 
   @RequirePermissions('payments.view')
@@ -276,8 +375,8 @@ export class FinanceController {
             throw new BadRequestException(
               'Invoice does not match customer, currency, branch or access scope',
             );
-          if (allocation.amount.gt(invoice.total))
-            throw new BadRequestException('Allocation exceeds invoice total');
+          if (allocation.amount.gt(invoice.total.sub(invoice.paid)))
+            throw new BadRequestException('Payment is more than the invoice balance');
         }
         return tx.payment.create({
           data: {
@@ -410,6 +509,216 @@ export class FinanceController {
         },
       });
     });
+  }
+
+  /**
+   * What the dashboard and the invoice screen need at a glance, per currency and never
+   * added across currencies: six months of sales against receipts, what customers owe
+   * and for how long, and how many payments still wait for confirmation.
+   */
+  @RequirePermissions('invoices.view', 'payments.view', 'balances.view')
+  @Get('overview')
+  async overview(@Req() r: AuthenticatedRequest) {
+    const scope = financialWhere(r.auth);
+    const now = new Date();
+    const today = startOfToday(now);
+    const daysAgo = (days: number) => new Date(today.getTime() - days * DAY);
+    const months = Array.from({ length: 6 }, (_, i) => {
+      const from = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 5 + i, 1));
+      const to = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 4 + i, 1));
+      return { key: from.toISOString().slice(0, 7), from, to };
+    });
+    const ages: Array<[key: string, dueAt: Prisma.InvoiceWhereInput]> = [
+      ['current', { OR: [{ dueAt: null }, { dueAt: { gte: today } }] }],
+      ['days30', { dueAt: { gte: daysAgo(30), lt: today } }],
+      ['days60', { dueAt: { gte: daysAgo(60), lt: daysAgo(30) } }],
+      ['older', { dueAt: { lt: daysAgo(60) } }],
+    ];
+    const [invoiced, collected, aged, pending] = await Promise.all([
+      Promise.all(
+        months.map(({ from, to }) =>
+          this.db.invoice.groupBy({
+            by: ['currency'],
+            where: {
+              AND: [scope, { status: { not: 'CANCELLED' }, createdAt: { gte: from, lt: to } }],
+            },
+            _sum: { total: true },
+          }),
+        ),
+      ),
+      Promise.all(
+        months.map(({ from, to }) =>
+          this.db.payment.groupBy({
+            by: ['currency'],
+            where: { AND: [scope, { status: 'VERIFIED', receivedAt: { gte: from, lt: to } }] },
+            _sum: { amount: true },
+          }),
+        ),
+      ),
+      Promise.all(
+        ages.map(([, dueAt]) =>
+          this.db.invoice.groupBy({
+            by: ['currency'],
+            where: { AND: [scope, OPEN_INVOICE, dueAt] },
+            _sum: { total: true, paid: true },
+            _count: { _all: true },
+          }),
+        ),
+      ),
+      this.db.payment.count({ where: { AND: [scope, { status: 'PENDING_VERIFICATION' }] } }),
+    ]);
+    const currencies = [
+      ...new Set([...invoiced, ...collected, ...aged].flat().map((row) => row.currency)),
+    ].sort();
+    return {
+      pendingPayments: pending,
+      currencies: currencies.map((currency) => {
+        const receivables = ages.map(([key], i) => {
+          const row = aged[i]!.find((x) => x.currency === currency);
+          return {
+            key,
+            count: row?._count._all ?? 0,
+            amount: (row?._sum.total ?? ZERO).sub(row?._sum.paid ?? ZERO),
+          };
+        });
+        const sum = (rows: typeof receivables) =>
+          rows.reduce((total, row) => total.add(row.amount), ZERO).toFixed();
+        const count = (rows: typeof receivables) => rows.reduce((n, row) => n + row.count, 0);
+        const late = receivables.filter((row) => row.key !== 'current');
+        return {
+          currency,
+          outstanding: sum(receivables),
+          openInvoices: count(receivables),
+          overdue: sum(late),
+          overdueInvoices: count(late),
+          receivables: receivables.map((row) => ({ ...row, amount: row.amount.toFixed() })),
+          months: months.map(({ key }, i) => ({
+            month: key,
+            invoiced: (
+              invoiced[i]!.find((x) => x.currency === currency)?._sum.total ?? ZERO
+            ).toFixed(),
+            collected: (
+              collected[i]!.find((x) => x.currency === currency)?._sum.amount ?? ZERO
+            ).toFixed(),
+          })),
+        };
+      }),
+    };
+  }
+
+  /**
+   * Sales, tax and receipts of a period in one currency. Cancelled and draft invoices
+   * are not sales, and only confirmed payments count as money received.
+   */
+  @RequirePermissions('reports.view', 'invoices.view', 'payments.view', 'balances.view')
+  @Get('report')
+  async report(@Req() r: AuthenticatedRequest, @Query() q: ReportQuery) {
+    const from = new Date(`${q.from.slice(0, 10)}T00:00:00Z`);
+    const until = new Date(new Date(`${q.to.slice(0, 10)}T00:00:00Z`).getTime() + DAY);
+    if (until <= from) throw new BadRequestException('The period must end after it starts');
+    if (until.getTime() - from.getTime() > 367 * DAY)
+      throw new BadRequestException('A report covers at most one year');
+    const scope = financialWhere(r.auth);
+    const period = { gte: from, lt: until };
+    const [invoices, payments] = await Promise.all([
+      this.db.invoice.findMany({
+        where: {
+          AND: [
+            scope,
+            {
+              currency: q.currency,
+              createdAt: period,
+              status: { notIn: ['DRAFT', 'CANCELLED'] },
+            },
+          ],
+        },
+        select: {
+          id: true,
+          createdAt: true,
+          subtotal: true,
+          tax: true,
+          total: true,
+          customerId: true,
+          customer: { select: { name: true } },
+        },
+      }),
+      this.db.payment.findMany({
+        where: {
+          AND: [scope, { currency: q.currency, receivedAt: period, status: 'VERIFIED' }],
+        },
+        select: { receivedAt: true, amount: true, method: true },
+      }),
+    ]);
+    // Lines live in the issued document; the ids are already limited to what the caller may see.
+    const products = invoices.length
+      ? await this.db.$queryRaw<Array<{ name: string; quantity: string; total: string }>>`
+          SELECT min(line->>'description') AS name,
+            sum((line->>'quantity')::numeric)::text AS quantity,
+            sum((line->>'lineTotal')::numeric)::text AS total
+          FROM "Invoice" invoice
+          CROSS JOIN LATERAL jsonb_array_elements(
+            CASE WHEN jsonb_typeof(invoice.data #> '{document,items}') = 'array'
+              THEN invoice.data #> '{document,items}' ELSE '[]'::jsonb END) line
+          WHERE invoice.id = ANY(${invoices.map((i) => i.id)}::uuid[])
+          GROUP BY lower(trim(line->>'description'))
+          ORDER BY sum((line->>'lineTotal')::numeric) DESC NULLS LAST
+          LIMIT 10`
+      : [];
+    const months = new Map<string, Record<'invoiced' | 'tax' | 'collected', Prisma.Decimal>>();
+    for (const at = new Date(from); at < until; at.setUTCMonth(at.getUTCMonth() + 1, 1))
+      months.set(at.toISOString().slice(0, 7), { invoiced: ZERO, tax: ZERO, collected: ZERO });
+    const customers = new Map<string, { name: string; count: number; total: Prisma.Decimal }>();
+    const methods = new Map<string, { count: number; total: Prisma.Decimal }>();
+    const totals = { subtotal: ZERO, tax: ZERO, total: ZERO, collected: ZERO };
+    for (const row of invoices) {
+      const month = months.get(row.createdAt.toISOString().slice(0, 7))!;
+      month.invoiced = month.invoiced.add(row.total);
+      month.tax = month.tax.add(row.tax);
+      totals.subtotal = totals.subtotal.add(row.subtotal);
+      totals.tax = totals.tax.add(row.tax);
+      totals.total = totals.total.add(row.total);
+      const buyer = customers.get(row.customerId) ?? {
+        name: row.customer.name,
+        count: 0,
+        total: ZERO,
+      };
+      customers.set(row.customerId, {
+        ...buyer,
+        count: buyer.count + 1,
+        total: buyer.total.add(row.total),
+      });
+    }
+    for (const row of payments) {
+      const month = months.get(row.receivedAt.toISOString().slice(0, 7))!;
+      month.collected = month.collected.add(row.amount);
+      totals.collected = totals.collected.add(row.amount);
+      const method = methods.get(row.method) ?? { count: 0, total: ZERO };
+      methods.set(row.method, { count: method.count + 1, total: method.total.add(row.amount) });
+    }
+    const ranked = <T extends { total: Prisma.Decimal }>(rows: T[]) =>
+      rows
+        .sort((a, b) => b.total.comparedTo(a.total))
+        .map((row) => ({ ...row, total: row.total.toFixed() }));
+    return {
+      currency: q.currency,
+      from: q.from.slice(0, 10),
+      to: q.to.slice(0, 10),
+      invoices: invoices.length,
+      payments: payments.length,
+      subtotal: totals.subtotal.toFixed(),
+      tax: totals.tax.toFixed(),
+      invoiced: totals.total.toFixed(),
+      collected: totals.collected.toFixed(),
+      months: [...months].map(([month, sums]) => ({
+        month,
+        invoiced: sums.invoiced.toFixed(),
+        tax: sums.tax.toFixed(),
+        collected: sums.collected.toFixed(),
+      })),
+      customers: ranked([...customers].map(([id, row]) => ({ id, ...row }))).slice(0, 10),
+      products,
+      methods: ranked([...methods].map(([method, row]) => ({ method, ...row }))),
+    };
   }
 
   @RequirePermissions('reports.view', 'invoices.view', 'payments.view', 'balances.view')

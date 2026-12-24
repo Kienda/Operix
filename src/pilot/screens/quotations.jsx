@@ -1,10 +1,10 @@
 import { dt } from '../studio-i18n.js';
 import React, { useEffect, useMemo, useState } from 'react';
-import { Ban, Check, Pencil, Plus, Printer, Send, Trash2, X } from 'lucide-react';
+import { Ban, Check, Pencil, Plus, Printer, ReceiptText, Search, Send, Trash2, X } from 'lucide-react';
 import { api, quotations, records } from '../api.js';
 import { navigate } from '../router.js';
 import { t } from '../i18n.js';
-import { date, money, previewTotals, today } from '../format.js';
+import { date, money, plainNumber, previewTotals, today } from '../format.js';
 import {
   ConfirmDialog,
   DefinitionList,
@@ -18,9 +18,8 @@ import {
   useToast,
 } from '../ui.jsx';
 import { can } from '../PilotApp.jsx';
-import { RecordTable, branchName } from './common.jsx';
+import { CURRENCIES, CustomerSelect, RecordTable, branchName } from './common.jsx';
 
-const CURRENCIES = ['USD', 'GNF', 'EUR'];
 const STATUSES = [
   ['', 'common.all'],
   ['DRAFT', 'quote.status.DRAFT'],
@@ -31,8 +30,13 @@ const STATUSES = [
 
 export function QuotationList({ session, query }) {
   const [status, setStatus] = useState(query.status ?? '');
+  const [search, setSearch] = useState('');
+  const [applied, setApplied] = useState('');
   const [page, setPage] = useState(1);
-  const list = useResource(() => records.list('quotations', { page, limit: 25, status: status || undefined }), [page, status]);
+  const list = useResource(
+    () => records.list('quotations', { page, limit: 25, status: status || undefined, search: applied || undefined }),
+    [page, status, applied],
+  );
   return (
     <>
       <PageHeader
@@ -46,7 +50,18 @@ export function QuotationList({ session, query }) {
           )
         }
       />
-      <div className="px-filters">
+      <form
+        className="px-filters"
+        role="search"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setPage(1);
+          setApplied(search.trim());
+        }}
+      >
+        <Field label={t('common.search')}>
+          {(p) => <input {...p} type="search" maxLength={100} value={search} placeholder={t('quotes.searchHint')} onChange={(e) => setSearch(e.target.value)} />}
+        </Field>
         <Field label={t('common.status')}>
           {(p) => (
             <select {...p} value={status} onChange={(e) => { setPage(1); setStatus(e.target.value); }}>
@@ -58,9 +73,12 @@ export function QuotationList({ session, query }) {
             </select>
           )}
         </Field>
-      </div>
+        <button className="px-btn px-btn-secondary">
+          <Search aria-hidden="true" /> {t('common.search')}
+        </button>
+      </form>
       <section className="px-card">
-        <StateView resource={list} isEmpty={(d) => !d.data.length} empty={<span>{status ? t('common.noMatches') : t('quotes.empty')}</span>}>
+        <StateView resource={list} isEmpty={(d) => !d.data.length} empty={<span>{status || applied ? t('common.noMatches') : t('quotes.empty')}</span>}>
           {(data) => (
             <>
               <RecordTable
@@ -89,7 +107,7 @@ const emptyLine = () => ({ description: '', quantity: '1', unitPrice: '' });
 export function QuotationEditor({ session, id, query = {} }) {
   const toast = useToast();
   const existing = useResource(() => (id ? records.get('quotations', id) : Promise.resolve(null)), [id]);
-  const customers = useResource(() => records.list('customers', { limit: 100, status: 'ACTIVE,PENDING' }), []);
+  const [customer, setCustomer] = useState(null);
   const [form, setForm] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -112,8 +130,6 @@ export function QuotationEditor({ session, id, query = {} }) {
     );
   }, [existing.loading]);
 
-  const customerList = customers.data?.data ?? [];
-  const customer = customerList.find((c) => c.id === form?.customerId);
   // Default the currency to the customer's branch currency.
   useEffect(() => {
     if (form && customer && !form.currency) {
@@ -122,12 +138,22 @@ export function QuotationEditor({ session, id, query = {} }) {
     }
   }, [customer?.id, !!form]);
 
-  const preview = useMemo(
-    () => (form?.currency ? previewTotals(form.items, form.taxRate, form.currency) : { valid: false, lines: [] }),
+  // Read as typed, "1 500,50" included; the API gets plain figures.
+  const items = useMemo(
+    () =>
+      (form?.items ?? []).map((line) => ({
+        description: line.description.trim(),
+        quantity: plainNumber(line.quantity),
+        unitPrice: plainNumber(line.unitPrice, form.currency),
+      })),
     [form],
   );
-  if (existing.error || customers.error) return <StateView resource={existing.error ? existing : customers}>{() => null}</StateView>;
-  if (!form || customers.loading) return <StateView resource={{ loading: true }}>{() => null}</StateView>;
+  const preview = useMemo(
+    () => (form?.currency ? previewTotals(items, plainNumber(form.taxRate) || '0', form.currency) : { valid: false, lines: [] }),
+    [form, items],
+  );
+  if (existing.error) return <StateView resource={existing}>{() => null}</StateView>;
+  if (!form) return <StateView resource={{ loading: true }}>{() => null}</StateView>;
   if (existing.data && existing.data.status !== 'DRAFT')
     return <FormError>{t('quotes.onlyDraftEditable')}</FormError>;
 
@@ -142,14 +168,10 @@ export function QuotationEditor({ session, id, query = {} }) {
       customerId: form.customerId,
       title: form.title.trim(),
       currency: form.currency,
-      taxRate: form.taxRate.trim() || '0',
+      taxRate: plainNumber(form.taxRate) || '0',
       ...(form.validUntil ? { validUntil: form.validUntil } : {}),
       notes: form.notes.trim(),
-      items: form.items.map((line) => ({
-        description: line.description.trim(),
-        quantity: line.quantity.trim(),
-        unitPrice: line.unitPrice.trim(),
-      })),
+      items,
     };
     try {
       const saved = id ? await quotations.update(id, body) : await quotations.create(body);
@@ -160,8 +182,6 @@ export function QuotationEditor({ session, id, query = {} }) {
       setBusy(false);
     }
   };
-  const decimals = form.currency === 'GNF' ? 0 : 2;
-  const pricePattern = decimals ? '\\d{1,14}(\\.\\d{1,2})?' : '\\d{1,14}';
   return (
     <>
       <PageHeader
@@ -171,18 +191,16 @@ export function QuotationEditor({ session, id, query = {} }) {
       />
       <form className="px-card px-form" onSubmit={submit}>
         <div className="px-grid-2">
-          <Field label={t('common.customer')} required hint={customerList.length === 100 ? t('quotes.customerLimitHint') : undefined}>
-            {(p) => (
-              <select {...p} required value={form.customerId} onChange={(e) => setForm((f) => ({ ...f, customerId: e.target.value, currency: '' }))}>
-                <option value="">{t('common.select')}</option>
-                {customerList.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name} ({branchName(session, c.branchId)})
-                  </option>
-                ))}
-              </select>
-            )}
-          </Field>
+          <CustomerSelect
+            label={t('common.customer')}
+            required
+            value={form.customerId}
+            optionLabel={(c) => `${c.name} (${branchName(session, c.branchId)})`}
+            onChange={(customerId, found) => {
+              setCustomer(found);
+              setForm((f) => (f.customerId === customerId ? f : { ...f, customerId, currency: '' }));
+            }}
+          />
           <Field label={t('quotes.titleField')} required>
             {(p) => <input {...p} required maxLength={200} value={form.title} onChange={set('title')} />}
           </Field>
@@ -199,7 +217,7 @@ export function QuotationEditor({ session, id, query = {} }) {
             )}
           </Field>
           <Field label={t('quotes.taxRate')} hint={t('quotes.taxRateHint')}>
-            {(p) => <input {...p} inputMode="decimal" pattern="\d{1,3}(\.\d{1,2})?" value={form.taxRate} onChange={set('taxRate')} />}
+            {(p) => <input {...p} inputMode="decimal" pattern="\d{1,3}([.,]\d{1,2})?" value={form.taxRate} onChange={set('taxRate')} />}
           </Field>
           <Field label={t('quotes.validUntil')}>
             {(p) => <input {...p} type="date" min={today()} value={form.validUntil} onChange={set('validUntil')} />}
@@ -213,10 +231,10 @@ export function QuotationEditor({ session, id, query = {} }) {
                 {(p) => <input {...p} required maxLength={300} value={line.description} onChange={setLine(index, 'description')} />}
               </Field>
               <Field label={t('quotes.quantity')} required>
-                {(p) => <input {...p} required inputMode="decimal" pattern="\d{1,10}(\.\d{1,4})?" value={line.quantity} onChange={setLine(index, 'quantity')} />}
+                {(p) => <input {...p} required inputMode="decimal" maxLength={20} value={line.quantity} onChange={setLine(index, 'quantity')} />}
               </Field>
               <Field label={t('quotes.unitPrice', { currency: form.currency || '' })} required>
-                {(p) => <input {...p} required inputMode="decimal" pattern={pricePattern} value={line.unitPrice} onChange={setLine(index, 'unitPrice')} />}
+                {(p) => <input {...p} required inputMode="decimal" maxLength={24} value={line.unitPrice} onChange={setLine(index, 'unitPrice')} />}
               </Field>
               <div className="px-line-total">
                 <span>{t('quotes.lineTotal')}</span>
@@ -267,6 +285,7 @@ export function QuotationDetail({ id, session }) {
   const toast = useToast();
   const quote = useResource(() => records.get('quotations', id), [id]);
   const [action, setAction] = useState(null);
+  const [invoicing, setInvoicing] = useState(false);
   const run = async (name, reason) => {
     await quotations.command(id, name, reason);
     toast(t(`quotes.done.${name}`));
@@ -305,15 +324,14 @@ export function QuotationDetail({ id, session }) {
                     </a>
                   )}
                   {q.status === 'APPROVED' && can(session, 'projects.create') && (
-                    <a className="px-btn px-btn-primary" href={`/projects/new?customerId=${q.data.customerId}&quotationId=${q.id}`}>
+                    <a className="px-btn px-btn-secondary" href={`/projects/new?customerId=${q.data.customerId}&quotationId=${q.id}`}>
                       <Plus aria-hidden="true" /> {t('quotes.createProject')}
                     </a>
                   )}
                   {q.status === 'APPROVED' && session.permissions.includes('invoices.create') && session.permissions.includes('invoices.issue') && (
-                    <button type="button" className="px-btn px-btn-secondary" onClick={async () => {
-                      try { await api(`/commercial/quotations/${q.id}/invoice`, { method: 'POST', body: {} }); navigate('/commercial'); }
-                      catch (error) { toast(error.message); }
-                    }}>{t('quotes.createInvoice')}</button>
+                    <button type="button" className="px-btn px-btn-primary" onClick={() => setInvoicing(true)}>
+                      <ReceiptText aria-hidden="true" /> {t('quotes.createInvoice')}
+                    </button>
                   )}
                   {available.map(([name, a]) => (
                     <button key={name} type="button" className={`px-btn ${a.danger ? 'px-btn-ghost-danger' : a.tone === 'primary' ? 'px-btn-primary' : 'px-btn-secondary'}`} onClick={() => setAction(name)}>
@@ -379,6 +397,18 @@ export function QuotationDetail({ id, session }) {
                 </div>
               </section>
             </div>
+            {invoicing && (
+              <ConfirmDialog
+                title={t('quotes.invoiceTitle', { number: q.number })}
+                body={t('quotes.invoiceBody')}
+                confirmLabel={t('quotes.createInvoice')}
+                onClose={() => setInvoicing(false)}
+                onConfirm={async () => {
+                  const invoice = await api(`/commercial/quotations/${q.id}/invoice`, { method: 'POST', body: {} });
+                  navigate(`/commercial?open=${invoice.id}`);
+                }}
+              />
+            )}
             {action && (
               <ConfirmDialog
                 title={t(`quotes.confirm.${action}.title`, { number: q.number })}

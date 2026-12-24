@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Pencil, Plus, Search } from 'lucide-react';
 import { records } from '../api.js';
 import { t } from '../i18n.js';
 import { date, today } from '../format.js';
@@ -57,10 +58,23 @@ export function TaskStatusControl({ session, task, onChanged }) {
   );
 }
 
-export function TaskForm({ session, project, onClose, onSaved }) {
+/** Creates a task in `project` (or in one chosen here), or edits `task`. */
+export function TaskForm({ session, project, task, onClose, onSaved }) {
   const toast = useToast();
   const people = useDirectory(can(session, 'tasks.assign'));
-  const [form, setForm] = useState({ name: '', assigneeUserId: null, dueDate: '', priority: 'normal', description: '' });
+  const projectList = useResource(
+    () => (project || task ? Promise.resolve({ data: [] }) : records.list('projects', { limit: 100, status: 'DRAFT,APPROVED,PENDING,IN_PROGRESS' })),
+    [],
+  );
+  const [projectId, setProjectId] = useState('');
+  const parent = project ?? projectList.data?.data.find((p) => p.id === projectId);
+  const [form, setForm] = useState({
+    name: task?.name ?? '',
+    assigneeUserId: task?.data.assigneeUserId ?? null,
+    dueDate: task?.data.dueDate ?? '',
+    priority: task?.data.priority ?? 'normal',
+    description: task?.data.description ?? '',
+  });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e?.target ? e.target.value : e }));
@@ -69,20 +83,30 @@ export function TaskForm({ session, project, onClose, onSaved }) {
     setBusy(true);
     setError('');
     try {
-      const saved = await records.create({
-        module: 'tasks',
-        type: 'task',
-        name: form.name.trim(),
-        status: 'PENDING',
-        data: {
-          projectId: project.id,
-          priority: form.priority,
-          ...(form.assigneeUserId ? { assigneeUserId: form.assigneeUserId } : {}),
-          ...(form.dueDate ? { dueDate: form.dueDate } : {}),
-          ...(form.description.trim() ? { description: form.description.trim() } : {}),
-        },
-      });
-      toast(t('tasks.created', { number: saved.number }));
+      const saved = task
+        ? await records.update('tasks', task.id, {
+            name: form.name.trim(),
+            data: {
+              priority: form.priority,
+              dueDate: form.dueDate || null,
+              description: form.description.trim(),
+              ...(form.assigneeUserId !== (task.data.assigneeUserId ?? null) ? { assigneeUserId: form.assigneeUserId } : {}),
+            },
+          })
+        : await records.create({
+            module: 'tasks',
+            type: 'task',
+            name: form.name.trim(),
+            status: 'PENDING',
+            data: {
+              projectId: parent.id,
+              priority: form.priority,
+              ...(form.assigneeUserId ? { assigneeUserId: form.assigneeUserId } : {}),
+              ...(form.dueDate ? { dueDate: form.dueDate } : {}),
+              ...(form.description.trim() ? { description: form.description.trim() } : {}),
+            },
+          });
+      toast(task ? t('tasks.updated', { name: saved.name }) : t('tasks.created', { number: saved.number }));
       onSaved(saved);
       onClose();
     } catch (err) {
@@ -91,17 +115,35 @@ export function TaskForm({ session, project, onClose, onSaved }) {
     }
   };
   return (
-    <Dialog title={t('tasks.new')} description={t('tasks.newFor', { project: `${project.number} · ${project.name}` })} onClose={onClose}>
+    <Dialog
+      title={t(task ? 'tasks.edit' : 'tasks.new')}
+      description={project ? t('tasks.newFor', { project: `${project.number} · ${project.name}` }) : undefined}
+      onClose={onClose}
+    >
       <form className="px-form" onSubmit={submit}>
+        {!project && !task && (
+          <Field label={t('tasks.project')} required error={projectList.error?.message}>
+            {(p) => (
+              <select {...p} required value={projectId} onChange={(e) => setProjectId(e.target.value)}>
+                <option value="">{projectList.loading ? t('common.loading') : t('common.select')}</option>
+                {(projectList.data?.data ?? []).map((row) => (
+                  <option key={row.id} value={row.id}>
+                    {row.number} · {row.name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+        )}
         <Field label={t('common.name')} required>
           {(p) => <input {...p} data-autofocus required maxLength={200} value={form.name} onChange={set('name')} />}
         </Field>
         {can(session, 'tasks.assign') && (
-          <PersonSelect label={t('tasks.assignee')} hint={t('tasks.assigneeHint')} people={people} value={form.assigneeUserId} onChange={set('assigneeUserId')} branchId={project.branchId} />
+          <PersonSelect label={t('tasks.assignee')} hint={t('tasks.assigneeHint')} people={people} value={form.assigneeUserId} onChange={set('assigneeUserId')} branchId={parent?.branchId ?? task?.branchId} />
         )}
         <div className="px-grid-2">
           <Field label={t('tasks.dueDate')}>
-            {(p) => <input {...p} type="date" min={today()} value={form.dueDate} onChange={set('dueDate')} />}
+            {(p) => <input {...p} type="date" min={task ? undefined : today()} value={form.dueDate} onChange={set('dueDate')} />}
           </Field>
           <Field label={t('tasks.priority')}>
             {(p) => (
@@ -136,21 +178,45 @@ export default function TaskList({ session, query }) {
   const broad = session.dataScope !== 'self';
   const [view, setView] = useState(query.view === 'all' && broad ? 'all' : 'mine');
   const [status, setStatus] = useState('open');
+  const [search, setSearch] = useState('');
+  const [applied, setApplied] = useState('');
   const [page, setPage] = useState(1);
+  const [editing, setEditing] = useState(null);
   const list = useResource(
     () =>
       records.list('tasks', {
         page,
         limit: 25,
+        search: applied || undefined,
         ...(view === 'mine' ? { assignee: 'me' } : {}),
         status: status === 'open' ? OPEN : status || undefined,
       }),
-    [page, view, status],
+    [page, view, status, applied],
+    { keep: true },
   );
   return (
     <>
-      <PageHeader title={t('tasks.title')} description={broad ? t('tasks.subtitle') : t('tasks.subtitleOwn')} />
-      <div className="px-filters">
+      <PageHeader
+        title={t('tasks.title')}
+        description={broad ? t('tasks.subtitle') : t('tasks.subtitleOwn')}
+        actions={
+          can(session, 'tasks.create') &&
+          can(session, 'projects.view') && (
+            <button type="button" className="px-btn px-btn-primary" onClick={() => setEditing({})}>
+              <Plus aria-hidden="true" /> {t('tasks.new')}
+            </button>
+          )
+        }
+      />
+      <form
+        className="px-filters"
+        role="search"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setPage(1);
+          setApplied(search.trim());
+        }}
+      >
         {broad && (
           <div className="px-segmented" role="group" aria-label={t('tasks.view')}>
             {['mine', 'all'].map((v) => (
@@ -170,9 +236,15 @@ export default function TaskList({ session, query }) {
             </select>
           )}
         </Field>
-      </div>
+        <Field label={t('common.search')}>
+          {(p) => <input {...p} type="search" maxLength={100} value={search} onChange={(e) => setSearch(e.target.value)} />}
+        </Field>
+        <button className="px-btn px-btn-secondary">
+          <Search aria-hidden="true" /> {t('common.search')}
+        </button>
+      </form>
       <section className="px-card">
-        <StateView resource={list} isEmpty={(d) => !d.data.length} empty={<span>{view === 'mine' ? t('tasks.emptyMine') : t('tasks.empty')}</span>}>
+        <StateView resource={list} isEmpty={(d) => !d.data.length} empty={<span>{applied ? t('common.noMatches') : view === 'mine' ? t('tasks.emptyMine') : t('tasks.empty')}</span>}>
           {(data) => (
             <>
               <RecordTable
@@ -204,13 +276,25 @@ export default function TaskList({ session, query }) {
                   { key: 'priority', label: t('tasks.priority'), render: (r) => (r.data.priority ? t(`tasks.priority.${r.data.priority}`) : '—') },
                   { key: 'branch', label: t('common.branch'), render: (r) => branchName(session, r.branchId) },
                   { key: 'status', label: t('common.status'), render: (r) => <TaskStatusControl session={session} task={r} onChanged={list.reload} /> },
-                ]}
+                  broad &&
+                    can(session, 'tasks.update') && {
+                      key: 'actions',
+                      label: t('common.actions'),
+                      className: 'px-row-actions',
+                      render: (r) => (
+                        <button type="button" className="px-icon-btn" title={t('common.edit')} aria-label={t('stock.editOf', { name: r.name })} onClick={() => setEditing(r)}>
+                          <Pencil aria-hidden="true" />
+                        </button>
+                      ),
+                    },
+                ].filter(Boolean)}
               />
               <Pagination meta={data.meta} page={page} onPage={setPage} />
             </>
           )}
         </StateView>
       </section>
+      {editing && <TaskForm session={session} task={editing.id ? editing : undefined} onClose={() => setEditing(null)} onSaved={list.reload} />}
     </>
   );
 }

@@ -467,14 +467,22 @@ export class AuthService {
     try {
       await this.mail.send({
         to: user.email,
-        subject: 'Reset your Operix password',
+        subject: 'Nouveau mot de passe Operix · Reset your password',
         category: 'password_reset',
         ...actionMail({
-          heading: 'Reset your password',
-          intro: `A password reset was requested for ${user.email}. The link expires in 60 minutes and works once.`,
-          action: 'Choose a new password',
+          heading: 'Choisissez un nouveau mot de passe',
+          intro: `Un nouveau mot de passe a été demandé pour ${user.email}. Le lien fonctionne une seule fois et expire dans 60 minutes.`,
+          action: 'Choisir un nouveau mot de passe',
           url,
-          footer: 'If you did not request this, ignore this email. Your password stays unchanged.',
+          footer:
+            'Si vous n’avez rien demandé, ignorez cet e-mail. Votre mot de passe ne change pas.',
+          en: {
+            heading: 'Reset your password',
+            intro: `A password reset was requested for ${user.email}. The link expires in 60 minutes and works once.`,
+            action: 'Choose a new password',
+            footer:
+              'If you did not request this, ignore this email. Your password stays unchanged.',
+          },
         }),
       });
     } catch (error) {
@@ -575,14 +583,21 @@ export class AuthService {
     try {
       await this.mail.send({
         to: email,
-        subject: `You're invited to ${organization.name} on Operix`,
+        subject: `Invitation Operix : ${organization.name} · You're invited`,
         category: 'invitation',
         ...actionMail({
-          heading: `Join ${organization.name} on Operix`,
-          intro: `You have been invited as ${role.name}. Set your name and a password of at least 12 characters to activate your account. The link expires in 7 days and works once.`,
-          action: 'Accept invitation',
+          heading: `Rejoignez ${organization.name} sur Operix`,
+          intro:
+            'Votre entreprise vous invite sur Operix. Indiquez votre nom et choisissez un mot de passe de 12 caractères au minimum pour activer votre compte. Le lien fonctionne une seule fois et expire dans 7 jours.',
+          action: 'Accepter l’invitation',
           url: inviteUrl,
-          footer: 'If you were not expecting this invitation, you can ignore this email.',
+          footer: 'Si vous n’attendiez pas cette invitation, vous pouvez ignorer cet e-mail.',
+          en: {
+            heading: `Join ${organization.name} on Operix`,
+            intro: `You have been invited as ${role.name}. Set your name and a password of at least 12 characters to activate your account. The link expires in 7 days and works once.`,
+            action: 'Accept invitation',
+            footer: 'If you were not expecting this invitation, you can ignore this email.',
+          },
         }),
       });
     } catch (error) {

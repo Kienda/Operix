@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { MailPlus, Pencil, ShieldAlert, ShieldCheck, UserCheck, UserX, XCircle } from 'lucide-react';
 import { organization } from '../api.js';
 import { roleHint, roleName, t } from '../i18n.js';
-import Establishments from './establishments.jsx';
+import Establishments, { ActivityLog } from './establishments.jsx';
 import { date } from '../format.js';
 import { ConfirmDialog, Dialog, Field, FormError, Notice, PageHeader, StateView, StatusBadge, useResource, useToast } from '../ui.jsx';
 
@@ -274,6 +274,7 @@ export default function Team({ session }) {
         </StateView>
       </section>
       {orgWide(session) && session.permissions.includes('settings.manage') && <Establishments />}
+      {orgWide(session) && session.permissions.includes('audit.view') && <ActivityLog />}
       {dialog?.type === 'invite' && <InviteDialog session={session} roles={roles.data ?? []} onClose={() => setDialog(null)} onDone={reload} />}
       {dialog?.type === 'access' && <AccessDialog session={session} member={dialog.member} roles={roles.data ?? []} onClose={() => setDialog(null)} onDone={reload} />}
       {dialog?.type === 'suspend' && (

@@ -86,6 +86,26 @@ describe('Inventory workflow', () => {
     expect(r).toMatchObject({ cached: '7', derived: '7', last: '7', count: 4 });
   });
 
+  it('edits the description and prices but never the quantity, unit or code', async () => {
+    const item = await newItem('Editable banner');
+    const path = `/inventory/items/${item}`;
+    const saved = await call(w.a.inventory, 'PATCH', path, {
+      name: 'Banner 440g',
+      minimumStock: '2.5',
+      salePrice: '12.50',
+    });
+    expect(saved.status).toBe(200);
+    expect(saved.body).toMatchObject({ name: 'Banner 440g', minimumStock: '2.5' });
+    expect(Number(saved.body.salePrice)).toBe(12.5);
+    expect(saved.body).not.toHaveProperty('metadata');
+    for (const body of [{ quantity: '99' }, { unit: 'kg' }, { salePrice: '-1' }])
+      expect((await call(w.a.inventory, 'PATCH', path, body)).status).toBe(400);
+    expect((await call(w.a.atlasAdmin, 'PATCH', path, { name: 'Taken' })).status).toBe(404);
+    const seen = await call(w.a.branchManager, 'GET', '/inventory/items');
+    expect(seen.status).toBe(200);
+    for (const row of seen.body) expect(row).not.toHaveProperty('cost');
+  });
+
   it('rejects overdraw, zero and negative quantities without changing the balance', async () => {
     const item = await newItem('Eco-solvent ink cyan');
     await move(w.a.inventory, item, { type: 'PURCHASE_RECEIPT', quantity: 5 });

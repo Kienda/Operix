@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, Pause, Pencil, Play, Plus, XCircle } from 'lucide-react';
+import { CheckCircle2, Pause, Pencil, Play, Plus, Search, XCircle } from 'lucide-react';
 import { projects, records } from '../api.js';
 import { navigate } from '../router.js';
 import { t } from '../i18n.js';
-import { currencyDigits, date, money } from '../format.js';
+import { date, money, plainNumber } from '../format.js';
 import {
   ConfirmDialog,
   DefinitionList,
@@ -17,7 +17,7 @@ import {
   useToast,
 } from '../ui.jsx';
 import { can } from '../PilotApp.jsx';
-import { BranchField, PersonSelect, RecordTable, branchName, defaultBranch, useDirectory } from './common.jsx';
+import { BranchField, CURRENCIES, CustomerSelect, PersonSelect, RecordTable, branchName, defaultBranch, useDirectory } from './common.jsx';
 import { TaskForm, TaskStatusControl } from './tasks.jsx';
 
 const STATUS_FILTERS = [
@@ -31,8 +31,13 @@ const STATUS_FILTERS = [
 
 export function ProjectList({ session, query }) {
   const [status, setStatus] = useState(query.status ?? '');
+  const [search, setSearch] = useState('');
+  const [applied, setApplied] = useState('');
   const [page, setPage] = useState(1);
-  const list = useResource(() => records.list('projects', { page, limit: 25, status: status || undefined }), [page, status]);
+  const list = useResource(
+    () => records.list('projects', { page, limit: 25, status: status || undefined, search: applied || undefined }),
+    [page, status, applied],
+  );
   return (
     <>
       <PageHeader
@@ -46,7 +51,18 @@ export function ProjectList({ session, query }) {
           )
         }
       />
-      <div className="px-filters">
+      <form
+        className="px-filters"
+        role="search"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setPage(1);
+          setApplied(search.trim());
+        }}
+      >
+        <Field label={t('common.search')}>
+          {(p) => <input {...p} type="search" maxLength={100} value={search} placeholder={t('quotes.searchHint')} onChange={(e) => setSearch(e.target.value)} />}
+        </Field>
         <Field label={t('common.status')}>
           {(p) => (
             <select {...p} value={status} onChange={(e) => { setPage(1); setStatus(e.target.value); }}>
@@ -58,9 +74,12 @@ export function ProjectList({ session, query }) {
             </select>
           )}
         </Field>
-      </div>
+        <button className="px-btn px-btn-secondary">
+          <Search aria-hidden="true" /> {t('common.search')}
+        </button>
+      </form>
       <section className="px-card">
-        <StateView resource={list} isEmpty={(d) => !d.data.length} empty={<span>{status ? t('common.noMatches') : t('projects.empty')}</span>}>
+        <StateView resource={list} isEmpty={(d) => !d.data.length} empty={<span>{status || applied ? t('common.noMatches') : t('projects.empty')}</span>}>
           {(data) => (
             <>
               <RecordTable
@@ -88,7 +107,7 @@ export function ProjectList({ session, query }) {
 export function ProjectEditor({ session, id, query = {} }) {
   const toast = useToast();
   const existing = useResource(() => (id ? records.get('projects', id) : Promise.resolve(null)), [id]);
-  const customers = useResource(() => records.list('customers', { limit: 100 }), []);
+  const [customer, setCustomer] = useState(null);
   const people = useDirectory(true);
   const [form, setForm] = useState(null);
   const [error, setError] = useState('');
@@ -123,10 +142,8 @@ export function ProjectEditor({ session, id, query = {} }) {
   }, [existing.loading]);
 
   if (existing.error) return <StateView resource={existing}>{() => null}</StateView>;
-  if (!form || customers.loading) return <StateView resource={{ loading: true }}>{() => null}</StateView>;
+  if (!form) return <StateView resource={{ loading: true }}>{() => null}</StateView>;
 
-  const customerList = customers.data?.data ?? [];
-  const customer = customerList.find((c) => c.id === form.customerId);
   const branchId = customer?.branchId ?? form.branchId;
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e?.target ? e.target.value : e }));
   const toggleMember = (userId) =>
@@ -149,7 +166,7 @@ export function ProjectEditor({ session, id, query = {} }) {
       ...(form.dueDate ? { dueDate: form.dueDate } : id ? { dueDate: null } : {}),
     };
     if (budgetVisible)
-      data.budget = form.budgetAmount ? { amount: form.budgetAmount.trim(), currency: form.budgetCurrency } : null;
+      data.budget = form.budgetAmount ? { amount: plainNumber(form.budgetAmount, form.budgetCurrency), currency: form.budgetCurrency } : null;
     if (!id) Object.keys(data).forEach((key) => (data[key] === null || data[key] === '') && delete data[key]);
     try {
       const saved = id
@@ -180,18 +197,17 @@ export function ProjectEditor({ session, id, query = {} }) {
           <Field label={t('common.name')} required>
             {(p) => <input {...p} data-autofocus required maxLength={200} value={form.name} onChange={set('name')} />}
           </Field>
-          <Field label={t('common.customer')} hint={t('projects.customerHint')}>
-            {(p) => (
-              <select {...p} value={form.customerId} onChange={(e) => setForm((f) => ({ ...f, customerId: e.target.value, quotationId: '' }))}>
-                <option value="">{t('projects.internal')}</option>
-                {customerList.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name} ({branchName(session, c.branchId)})
-                  </option>
-                ))}
-              </select>
-            )}
-          </Field>
+          <CustomerSelect
+            label={t('common.customer')}
+            hint={t('projects.customerHint')}
+            emptyLabel={t('projects.internal')}
+            value={form.customerId}
+            optionLabel={(c) => `${c.name} (${branchName(session, c.branchId)})`}
+            onChange={(customerId, found) => {
+              setCustomer(found);
+              setForm((f) => (f.customerId === customerId ? f : { ...f, customerId, quotationId: '' }));
+            }}
+          />
           {!form.customerId && !id && <BranchField session={session} value={form.branchId} onChange={set('branchId')} />}
           {can(session, 'quotations.view') && form.customerId && (
             <Field label={t('projects.quotation')}>
@@ -226,7 +242,7 @@ export function ProjectEditor({ session, id, query = {} }) {
                   <input
                     {...p}
                     inputMode="decimal"
-                    pattern={currencyDigits(form.budgetCurrency || branchCurrency) ? '\\d{1,14}(\\.\\d{1,2})?' : '\\d{1,14}'}
+                    maxLength={24}
                     value={form.budgetAmount}
                     onChange={(e) => setForm((f) => ({ ...f, budgetAmount: e.target.value, budgetCurrency: f.budgetCurrency || branchCurrency || 'USD' }))}
                   />
@@ -235,7 +251,7 @@ export function ProjectEditor({ session, id, query = {} }) {
               <Field label={t('quotes.currency')}>
                 {(p) => (
                   <select {...p} value={form.budgetCurrency || branchCurrency || 'USD'} onChange={set('budgetCurrency')}>
-                    {['USD', 'GNF', 'EUR'].map((c) => (
+                    {CURRENCIES.map((c) => (
                       <option key={c}>{c}</option>
                     ))}
                   </select>

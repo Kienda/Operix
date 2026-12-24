@@ -1,6 +1,7 @@
 import React from "react";
 import { Field, FormError } from "../ui.jsx";
 import { api } from "../api.js";
+import { getLocale } from "../i18n.js";
 import { lt } from "../launch-i18n.js";
 import { gt } from "../guinea-i18n.js";
 
@@ -128,7 +129,7 @@ export const periods = [1, 6, 12, 24].map((n) => ({
   label: String(n),
 }));
 export const formatMoney = (amount, currency) =>
-  `${new Intl.NumberFormat(undefined, { maximumFractionDigits: currency === "GNF" ? 0 : 2 }).format(amount)} ${currency}`;
+  `${new Intl.NumberFormat(getLocale(), { maximumFractionDigits: currency === "GNF" ? 0 : 2 }).format(amount)} ${currency}`;
 export const statusText = (value) =>
   ["PENDING", "PENDING_VERIFICATION"].includes(value)
     ? lt("pending")

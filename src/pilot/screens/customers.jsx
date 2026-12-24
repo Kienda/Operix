@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
 import { Archive, Pencil, Plus, Search } from 'lucide-react';
-import { records } from '../api.js';
+import { api, records } from '../api.js';
 import { navigate } from '../router.js';
 import { t } from '../i18n.js';
-import { date, money } from '../format.js';
+import { date, day, money } from '../format.js';
 import {
   ConfirmDialog,
   DefinitionList,
@@ -252,6 +252,63 @@ export function CustomerForm({ session, customer, onClose, onSaved }) {
   );
 }
 
+/** What this customer was invoiced and still owes, newest first. */
+function CustomerAccount({ id, session }) {
+  const balances = can(session, 'balances.view') && can(session, 'customers.view_financials') && can(session, 'payments.view');
+  const invoices = useResource(() => api(`/finance/invoices?${new URLSearchParams({ customerId: id, page: 1, limit: 10 })}`), [id]);
+  const owed = useResource(
+    () => (balances ? api(`/finance/invoices?${new URLSearchParams({ customerId: id, status: 'OPEN', page: 1, limit: 100 })}`) : Promise.resolve(null)),
+    [id],
+  );
+  const sums = {};
+  for (const row of owed.data?.data ?? []) {
+    const sum = (sums[row.currency] ??= { amount: 0, late: 0 });
+    sum.amount += Number(row.outstanding);
+    if (row.overdue) sum.late += Number(row.outstanding);
+  }
+  // Past 100 open invoices this page would add up only part of them; the statement has them all.
+  const complete = owed.data && owed.data.meta.pages <= 1;
+  return (
+    <section className="px-card">
+      <div className="px-card-head">
+        <h2>{t('customers.account')}</h2>
+        <a className="px-link" href={`/commercial?customerId=${id}`}>
+          {t('common.viewAll')}
+        </a>
+      </div>
+      {complete &&
+        Object.entries(sums).map(([currency, sum]) => (
+          <p key={currency}>
+            {t('customers.owes')} <b>{money(sum.amount.toFixed(2), currency)}</b>
+            {sum.late > 0 && <span className="px-late"> · {t('customers.late', { amount: money(sum.late.toFixed(2), currency) })}</span>}
+          </p>
+        ))}
+      <StateView resource={invoices} isEmpty={(d) => !d.data.length} empty={<span>{t('customers.noInvoices')}</span>}>
+        {(data) => (
+          <ul className="px-list">
+            {data.data.map((row) => (
+              <li key={row.id}>
+                <a href={`/commercial?open=${row.id}`}>
+                  <b>{row.number}</b>
+                  <span>
+                    {day(row.createdAt)} · {money(row.total, row.currency)}
+                  </span>
+                </a>
+                <StatusBadge module="invoices" status={row.overdue ? 'OVERDUE' : row.status} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </StateView>
+      {balances && (
+        <a className="px-link" href={`/commercial?tab=statement&customerId=${id}`}>
+          {t('customers.statement')}
+        </a>
+      )}
+    </section>
+  );
+}
+
 export function CustomerDetail({ id, session }) {
   const toast = useToast();
   const customer = useResource(() => records.get('customers', id), [id]);
@@ -275,6 +332,11 @@ export function CustomerDetail({ id, session }) {
             description={`${c.number ?? ''} · ${branchName(session, c.branchId)}`}
             actions={
               <>
+                {can(session, 'invoices.create') && can(session, 'invoices.issue') && can(session, 'invoices.view') && !session.subscriptionNotice?.readOnly && (
+                  <a className="px-btn px-btn-secondary" href={`/commercial?new=1&customerId=${c.id}`}>
+                    <Plus aria-hidden="true" /> {t('invoices.new')}
+                  </a>
+                )}
                 {can(session, 'quotations.create') && (
                   <a className="px-btn px-btn-secondary" href={`/quotations/new?customerId=${c.id}`}>
                     <Plus aria-hidden="true" /> {t('dashboard.newQuotation')}
@@ -318,6 +380,7 @@ export function CustomerDetail({ id, session }) {
               )}
             </section>
             <div className="px-stack">
+              {can(session, 'invoices.view') && <CustomerAccount id={id} session={session} />}
               {can(session, 'quotations.view') && (
                 <section className="px-card">
                   <h2>{t('nav.quotations')}</h2>

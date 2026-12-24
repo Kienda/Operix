@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { api } from "../api.js";
-import { getLanguage } from "../i18n.js";
+import { getLanguage, t as text } from "../i18n.js";
 import { dt, options } from "../studio-i18n.js";
 import { Dialog, StateView, useResource, useToast } from "../ui.jsx";
 import { Button, post, put, useAction } from "./launch-ui.jsx";
@@ -128,7 +128,7 @@ export default function StudioAdmin() {
                     <th scope="col">{dt("documentType")}</th>
                     <th scope="col">{dt("collections")}</th>
                     <th scope="col">{dt("availability")}</th>
-                    <th />
+                    <th scope="col">{text("common.actions")}</th>
                   </tr>
                 </thead>
                 <tbody>
