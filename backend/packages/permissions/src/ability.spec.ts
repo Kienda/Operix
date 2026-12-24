@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildAbility, narrowestScope, withStaffSelfService } from './ability';
 import { MODULE } from './modules';
-import { getSystemRole } from './roles';
+import { getSystemRole, SYSTEM_ROLES } from './roles';
 import { assertKnownPermissions, PERMISSIONS } from './permissions';
 
 const ALL_MODULES = Object.values(MODULE);
@@ -9,6 +9,12 @@ const ALL_MODULES = Object.values(MODULE);
 describe('permission catalog', () => {
   it('has no duplicate keys', () => {
     expect(new Set(PERMISSIONS).size).toBe(PERMISSIONS.length);
+  });
+
+  it('defines every system role once, so a later copy cannot silently replace its permissions', () => {
+    const keys = SYSTEM_ROLES.map((role) => role.key);
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(getSystemRole('sales_manager')!.permissions).toContain('documents.issue');
   });
 
   it('only references known permissions from every system role', () => {

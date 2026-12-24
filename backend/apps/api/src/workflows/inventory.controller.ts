@@ -7,17 +7,19 @@ import {
   NotFoundException,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Query,
   Req,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { IsEnum, IsIn, IsOptional, IsString, IsUUID, MaxLength, MinLength } from 'class-validator';
-import { MovementType, Prisma } from '@operix/database';
+import { type InventoryItem, MovementType, Prisma } from '@operix/database';
 import { DatabaseService } from '../platform/database.module';
 import { serializable } from '../platform/transaction';
-import type { AuthenticatedRequest } from '../security/request-context';
+import type { AuthContext, AuthenticatedRequest } from '../security/request-context';
 import {
+  can,
   inventoryWhere,
   financialWhere,
   jsonObject,
@@ -37,6 +39,16 @@ class ItemDto {
   @IsOptional() @IsUUID() branchId?: string;
   @IsOptional() @DecimalInput(4) minimumStock?: string | number;
   @IsOptional() @DecimalInput(2) cost?: string | number;
+  @IsOptional() @DecimalInput(2) salePrice?: string | number;
+}
+/** Quantity changes only through movements; code, unit, currency and branch identify the item. */
+class ItemUpdateDto {
+  @IsOptional() @IsString() @MinLength(1) @MaxLength(200) name?: string;
+  @IsOptional() @IsString() @MinLength(1) @MaxLength(100) category?: string;
+  @IsOptional() @DecimalInput(4) minimumStock?: string | number;
+  @IsOptional() @DecimalInput(2) cost?: string | number;
+  @IsOptional() @DecimalInput(2) salePrice?: string | number;
+  @IsOptional() @IsIn(['ACTIVE', 'INACTIVE']) status?: string;
 }
 class MovementDto {
   @IsEnum(MovementType) type!: MovementType;
@@ -63,6 +75,17 @@ const referenceModules: Record<string, string> = {
   'purchase-order': 'purchase-orders',
   'work-order': 'work-orders',
 };
+/** The key that ties a cancelled invoice to its one stock return; not a UUID, so never accepted over HTTP. */
+export const cancellationKey = (invoiceId: string) => `cancel:${invoiceId}`;
+
+/** The selling price is a plain field for clients; the purchase cost needs its own permission. */
+function present(ctx: AuthContext, { metadata, cost, ...item }: InventoryItem) {
+  return {
+    ...item,
+    ...(can(ctx, 'inventory.view_costs') ? { cost } : {}),
+    salePrice: jsonObject(metadata).salePrice ?? null,
+  };
+}
 
 @ApiTags('Inventory')
 @Controller('inventory')
@@ -85,26 +108,30 @@ export class InventoryController {
 
   @RequirePermissions('inventory.view')
   @Get('items')
-  list(@Req() r: AuthenticatedRequest, @Query('lowStock') low?: string) {
-    return this.db.inventoryItem.findMany({
+  async list(@Req() r: AuthenticatedRequest, @Query('lowStock') low?: string) {
+    const items = await this.db.inventoryItem.findMany({
       where: {
         ...inventoryWhere(r.auth),
         ...(low === 'true' ? { quantity: { lte: this.db.inventoryItem.fields.minimumStock } } : {}),
       },
       orderBy: { name: 'asc' },
     });
+    return items.map((item) => present(r.auth, item));
   }
 
   @RequirePermissions('inventory.receive')
   @Post('items')
-  create(@Body() b: ItemDto, @Req() r: AuthenticatedRequest) {
+  create(@Body() { salePrice, ...b }: ItemDto, @Req() r: AuthenticatedRequest) {
     if (['self', 'assigned', 'customer'].includes(r.auth.dataScope))
       throw new BadRequestException('Inventory requires an organization or branch scope');
     return serializable(this.db, async (tx) => {
       await validateBranch(tx, r.auth, b.branchId);
-      return tx.inventoryItem.create({
+      const item = await tx.inventoryItem.create({
         data: {
           ...b,
+          ...(salePrice === undefined
+            ? {}
+            : { metadata: { salePrice: money(salePrice, b.currency).toFixed() } }),
           minimumStock: decimal(b.minimumStock ?? 0, 4),
           cost: money(b.cost ?? 0, b.currency),
           organizationId: r.auth.organizationId,
@@ -112,6 +139,42 @@ export class InventoryController {
           openingQuantity: 0,
         },
       });
+      return present(r.auth, item);
+    });
+  }
+
+  @RequirePermissions('inventory.view', 'inventory.receive')
+  @Patch('items/:id')
+  update(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() b: ItemUpdateDto,
+    @Req() r: AuthenticatedRequest,
+  ) {
+    if (b.cost !== undefined) requirePermissions(r.auth, 'inventory.view_costs');
+    return serializable(this.db, async (tx) => {
+      const item = await tx.inventoryItem.findFirst({
+        where: { AND: [inventoryWhere(r.auth), { id }] },
+      });
+      if (!item) throw new NotFoundException('Inventory item not found');
+      const updated = await tx.inventoryItem.update({
+        where: { id },
+        data: {
+          name: b.name?.trim(),
+          category: b.category?.trim(),
+          status: b.status,
+          ...(b.minimumStock === undefined ? {} : { minimumStock: decimal(b.minimumStock, 4) }),
+          ...(b.cost === undefined ? {} : { cost: money(b.cost, item.currency) }),
+          ...(b.salePrice === undefined
+            ? {}
+            : {
+                metadata: {
+                  ...jsonObject(item.metadata),
+                  salePrice: money(b.salePrice, item.currency).toFixed(),
+                } as Prisma.InputJsonValue,
+              }),
+        },
+      });
+      return present(r.auth, updated);
     });
   }
 
@@ -165,11 +228,16 @@ export async function postStockMovement(
   });
   if (!item) throw new NotFoundException('Inventory item not found');
   if (b.referenceId && b.referenceType === 'invoice') {
+    // Goods leave with an issued invoice and come back only when it is cancelled.
+    const returned = b.type === 'RETURN';
     const invoice = await tx.invoice.findFirst({
       where: {
         AND: [
           financialWhere(r.auth),
-          { id: b.referenceId, status: { in: ['ISSUED', 'PARTIAL', 'PAID'] } },
+          {
+            id: b.referenceId,
+            status: { in: returned ? ['CANCELLED'] : ['ISSUED', 'PARTIAL', 'PAID'] },
+          },
         ],
       },
     });
@@ -182,8 +250,8 @@ export async function postStockMovement(
     if (
       !invoice ||
       invoice.branchId !== item.branchId ||
-      b.type !== 'SALE' ||
-      b.idempotencyKey !== invoice.id ||
+      !(returned || b.type === 'SALE') ||
+      b.idempotencyKey !== (returned ? cancellationKey(invoice.id) : invoice.id) ||
       !expected.equals(quantity) ||
       expected.isZero()
     )

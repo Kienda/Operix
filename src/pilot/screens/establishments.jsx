@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
-import { Building2 } from 'lucide-react';
+import { Building2, Pencil } from 'lucide-react';
 import { api, auth, organization, session as store } from '../api.js';
+import { date } from '../format.js';
 import { getLanguage, t } from '../i18n.js';
-import { COUNTRIES } from './common.jsx';
+import { COUNTRIES, CURRENCIES } from './common.jsx';
 import { Dialog, Field, FormError, StateView, useResource, useToast } from '../ui.jsx';
 
-const CURRENCIES = ['GNF', 'USD', 'EUR'];
 const suggestCode = (name) =>
   name
     .normalize('NFD')
@@ -102,9 +102,96 @@ function AddDialog({ company, onClose, onDone }) {
   );
 }
 
+function CompanyDialog({ company, onClose, onDone }) {
+  const toast = useToast();
+  const [form, setForm] = useState({ name: company.name, defaultCurrency: company.defaultCurrency, timezone: company.timezone });
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const change = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
+  const zones = [...new Set([company.timezone, ...Intl.supportedValuesOf('timeZone')])];
+  const submit = async (event) => {
+    event.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      await api('/organization', { method: 'PATCH', body: { ...form, name: form.name.trim() } });
+      toast(t('company.saved'));
+      onDone();
+      onClose();
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog title={t('company.edit')} description={t('company.editHint')} onClose={onClose}>
+      <form className="px-form" onSubmit={submit}>
+        <Field label={t('company.name')} required>
+          {(p) => <input {...p} data-autofocus required minLength={2} maxLength={120} value={form.name} onChange={change('name')} />}
+        </Field>
+        <Field label={t('company.currency')} hint={t('company.currencyHint')} required>
+          {(p) => (
+            <select {...p} required value={form.defaultCurrency} onChange={change('defaultCurrency')}>
+              {CURRENCIES.map((c) => (
+                <option key={c}>{c}</option>
+              ))}
+            </select>
+          )}
+        </Field>
+        <Field label={t('establishments.timezone')} required>
+          {(p) => (
+            <select {...p} required value={form.timezone} onChange={change('timezone')}>
+              {zones.map((z) => (
+                <option key={z}>{z}</option>
+              ))}
+            </select>
+          )}
+        </Field>
+        {error && <FormError>{error}</FormError>}
+        <div className="px-actions">
+          <button type="button" className="px-btn px-btn-secondary" onClick={onClose}>{t('common.cancel')}</button>
+          <button className="px-btn px-btn-primary" disabled={busy}>{t('common.save')}</button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+/** Who did what: known actions in words, technical requests left out. */
+export function ActivityLog() {
+  const log = useResource(async () => {
+    const [rows, people] = await Promise.all([organization.audit(), organization.directory().catch(() => [])]);
+    const names = Object.fromEntries(people.map((p) => [p.userId, p.name]));
+    return rows
+      .map((row) => ({ ...row, text: t(`activity.${row.action}`), person: names[row.userId] }))
+      .filter((row) => row.text !== `activity.${row.action}`);
+  }, []);
+  return (
+    <section className="px-card">
+      <h2>{t('log.title')}</h2>
+      <p className="px-muted">{t('log.hint')}</p>
+      <StateView resource={log} isEmpty={(rows) => !rows.length} empty={<span>{t('log.empty')}</span>}>
+        {(rows) => (
+          <ul className="px-list px-scroll">
+            {rows.map((row) => (
+              <li key={row.id}>
+                <div>
+                  <b>{row.text}</b>
+                  <span>{[row.person, date(row.createdAt)].filter(Boolean).join(' · ')}</span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </StateView>
+    </section>
+  );
+}
+
 export default function Establishments() {
   const company = useResource(() => organization.get(), []);
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState(false);
   const refresh = async () => {
     company.reload();
     // Every other screen reads establishments from the session.
@@ -121,6 +208,15 @@ export default function Establishments() {
           const full = limit !== null && active >= limit;
           return (
             <>
+              <div className="px-card-head">
+                <p>
+                  <b>{data.name}</b> · {data.defaultCurrency} · {data.timezone}
+                </p>
+                <button type="button" className="px-btn px-btn-secondary" onClick={() => setEditing(true)}>
+                  <Pencil aria-hidden="true" /> {t('company.edit')}
+                </button>
+              </div>
+              {editing && <CompanyDialog company={data} onClose={() => setEditing(false)} onDone={refresh} />}
               <p>
                 {limit === null
                   ? t('establishments.usageUnlimited', { count: active })

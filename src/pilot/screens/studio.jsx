@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { api } from "../api.js";
-import { getLanguage } from "../i18n.js";
+import { getLanguage, t as text } from "../i18n.js";
 import { navigate } from "../router.js";
 import { dt, options } from "../studio-i18n.js";
 import {
@@ -1217,7 +1217,7 @@ function Issue({ session, data, query }) {
                       {dt("amount")}
                     </th>
                     <th scope="col">{dt("date")}</th>
-                    <th />
+                    <th scope="col">{text("common.actions")}</th>
                   </tr>
                 </thead>
                 <tbody>

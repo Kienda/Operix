@@ -4,7 +4,6 @@ const en = {
   anyoneWithLink: "Anyone with the expiring link",
   publicShareNotice:
     "Anyone possessing this link can view this fixed invoice or receipt snapshot until it expires or is revoked. Share it only with the intended recipient.",
-  exportDocument: "Export document data",
   privateShareNotice:
     "Sign-in required. Only the selected company colleague, with current document permissions, can open this link.",
   shareRecipient: "Authorized company recipient",
@@ -188,7 +187,6 @@ const fr = {
   anyoneWithLink: "Toute personne disposant du lien temporaire",
   publicShareNotice:
     "Toute personne disposant de ce lien peut consulter cette copie de facture ou de reçu jusqu’à expiration ou révocation. Partagez-le uniquement avec le destinataire prévu.",
-  exportDocument: "Exporter les données du document",
   privateShareNotice:
     "Connexion requise. Seul le collègue sélectionné, disposant des autorisations actuelles, peut ouvrir ce lien.",
   shareRecipient: "Destinataire autorisé de l’entreprise",

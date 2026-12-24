@@ -1,8 +1,9 @@
 import React, { useState } from "react";
 import { api } from "../api.js";
+import { t } from "../i18n.js";
 import { lt } from "../launch-i18n.js";
-import { PageHeader, StateView, useResource, Field } from "../ui.jsx";
-import { DocumentPreview } from "./commercial.jsx";
+import { PageHeader, StateView, useResource, ColorInput, Field } from "../ui.jsx";
+import { DocumentPreview } from "./document-preview.jsx";
 import {
   Button,
   Check,
@@ -161,18 +162,28 @@ function SettingsForm({ initial, evidenceConfigured, reload }) {
         </p>
       )}
       <div className="px-grid-2">
-        {["company", "address", "phone", "email", "nif", "rccm", "color"].map(
+        {["company", "address", "phone", "email", "nif", "rccm"].map(
           (key) => (
             <Input
               key={key}
               name={key === "company" ? "issuer" : key}
               value={form.issuer[key]}
               onChange={(v) => change("issuer", key, v)}
-              required={key === "company" || key === "color"}
+              required={key === "company"}
               maxLength={key === "company" ? 120 : 1000}
             />
           ),
         )}
+        <Field label={lt("color")} required>
+          {(p) => (
+            <ColorInput
+              {...p}
+              required
+              value={form.issuer.color}
+              onChange={(v) => change("issuer", "color", v)}
+            />
+          )}
+        </Field>
       </div>
       <Text
         name="terms"
@@ -227,7 +238,7 @@ function Companies({ session, preview }) {
                     {["name", "plan", "status", "expiry"].map((k) => (
                       <th key={k}>{lt(k)}</th>
                     ))}
-                    <th />
+                    <th>{t("common.actions")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -952,6 +963,13 @@ function Collections({ session, preview }) {
                     `${root}/collection-invoices/${invoiceId}/payments`,
                     body,
                   );
+                  // A new collection needs its own request ID, or the API refuses it as a repeat.
+                  setForm((f) => ({
+                    ...f,
+                    requestId: crypto.randomUUID(),
+                    amount: "",
+                    reference: "",
+                  }));
                   resource.reload();
                   invoices.reload();
                   await preview(`${root}/collections/${payment.id}/receipt`);

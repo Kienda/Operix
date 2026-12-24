@@ -309,15 +309,22 @@ export class LaunchCompaniesController {
     try {
       await this.mail.send({
         to: email,
-        subject: `GHT invites you to ${company} on Operix`,
+        subject: `Activez ${company} sur Operix · Activate your workspace`,
         category: 'invitation',
         ...actionMail({
-          heading: `Activate ${company}`,
+          heading: `Activez l’espace ${company}`,
           intro:
-            'Global High Tech created your company workspace. Set your administrator password. Subscription payments are verified manually by GHT finance.',
-          action: 'Activate administrator account',
+            'Global High Tech a créé l’espace de travail de votre entreprise. Choisissez votre mot de passe d’administrateur pour commencer.',
+          action: 'Activer mon compte',
           url: `${config().appUrl}/#/accept-invite?token=${token}`,
-          footer: 'This invitation expires in seven days and can only be used once.',
+          footer: 'Cette invitation expire dans sept jours et ne peut être utilisée qu’une fois.',
+          en: {
+            heading: `Activate ${company}`,
+            intro:
+              'Global High Tech created your company workspace. Choose your administrator password to get started.',
+            action: 'Activate administrator account',
+            footer: 'This invitation expires in seven days and can only be used once.',
+          },
         }),
       });
     } catch (error) {

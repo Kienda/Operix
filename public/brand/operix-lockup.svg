@@ -12,5 +12,5 @@
     <path d="M136 12h32a26 26 0 0 1 0 52h-32"/><path d="M314 12h32a26 26 0 0 1 0 52h-32"/>
   </g>
   <path fill="#F4B942" d="M490.24 33h32l23.76-33h-32Z"/>
-  <text x="0" y="130" textLength="546" lengthAdjust="spacing" fill="#0F172A" font-family="Montserrat, 'Segoe UI', Arial, sans-serif" font-weight="600" font-size="21">A GLOBAL HIGH TECH PRODUCT</text>
+  <text x="0" y="130" textLength="546" lengthAdjust="spacing" fill="#0F172A" font-family="Figtree, 'Segoe UI', Arial, sans-serif" font-weight="600" font-size="21">A GLOBAL HIGH TECH PRODUCT</text>
 </svg>

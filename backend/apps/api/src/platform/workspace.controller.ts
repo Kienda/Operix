@@ -19,6 +19,7 @@ const SEARCH_MODULES: Record<string, string> = {
   tasks: 'tasks.view',
   employees: 'employees.view',
   suppliers: 'suppliers.view',
+  'purchase-orders': 'purchase_orders.view',
   assets: 'assets.view',
   'work-orders': 'work_orders.view',
   'production-jobs': 'production.view',
@@ -116,26 +117,65 @@ export class WorkspaceController {
   async search(@Query('q') raw: string | undefined, @Req() req: AuthenticatedRequest) {
     const query = raw?.trim();
     if (!query || query.length < 2) return { data: [] };
+    const ctx = req.auth;
+    const contains = { contains: query, mode: 'insensitive' as const };
     const scopedModules = Object.entries(SEARCH_MODULES)
-      .filter(([, permission]) => can(req.auth, permission))
-      .map(([module]) => recordWhere(req.auth, module));
-    if (!scopedModules.length) return { data: [] };
-    const records = await this.db.businessRecord.findMany({
-      where: {
-        AND: [
-          { OR: scopedModules },
-          {
-            OR: [
-              { name: { contains: query, mode: 'insensitive' } },
-              { number: { contains: query, mode: 'insensitive' } },
-            ],
-          },
-        ],
-      },
-      select: { id: true, module: true, type: true, number: true, name: true, status: true },
-      orderBy: { updatedAt: 'desc' },
-      take: 20,
-    });
-    return { data: records };
+      .filter(([, permission]) => can(ctx, permission))
+      .map(([module]) => recordWhere(ctx, module));
+    const money = { id: true, number: true, status: true, customer: { select: { name: true } } };
+    const recent = { orderBy: { updatedAt: 'desc' as const }, take: 6 };
+    const [records, invoices, payments, items] = await Promise.all([
+      scopedModules.length
+        ? this.db.businessRecord.findMany({
+            where: {
+              AND: [{ OR: scopedModules }, { OR: [{ name: contains }, { number: contains }] }],
+            },
+            select: { id: true, module: true, type: true, number: true, name: true, status: true },
+            orderBy: { updatedAt: 'desc' },
+            take: 20,
+          })
+        : [],
+      can(ctx, 'invoices.view')
+        ? this.db.invoice.findMany({
+            where: { AND: [financialWhere(ctx), { number: contains }] },
+            select: money,
+            ...recent,
+          })
+        : [],
+      can(ctx, 'payments.view')
+        ? this.db.payment.findMany({
+            where: {
+              AND: [financialWhere(ctx), { OR: [{ number: contains }, { reference: contains }] }],
+            },
+            select: money,
+            ...recent,
+          })
+        : [],
+      can(ctx, 'inventory.view')
+        ? this.db.inventoryItem.findMany({
+            where: { AND: [inventoryWhere(ctx), { OR: [{ name: contains }, { code: contains }] }] },
+            select: { id: true, code: true, name: true, status: true },
+            ...recent,
+          })
+        : [],
+    ]);
+    const paper = (
+      module: string,
+      rows: Array<Prisma.InvoiceGetPayload<{ select: typeof money }>>,
+    ) =>
+      rows.map(({ customer, ...row }) => ({ ...row, module, type: module, name: customer.name }));
+    return {
+      data: [
+        ...records,
+        ...paper('invoices', invoices),
+        ...paper('payments', payments),
+        ...items.map(({ code, ...row }) => ({
+          ...row,
+          module: 'inventory',
+          type: 'inventory',
+          number: code,
+        })),
+      ],
+    };
   }
 }

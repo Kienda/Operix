@@ -67,7 +67,7 @@ export function Logo({ tone = 'light', subtitle = false, className = '', title =
           textLength="546"
           lengthAdjust="spacing"
           fill={colors.subtitle}
-          fontFamily="Montserrat, 'Segoe UI', Arial, sans-serif"
+          fontFamily="Figtree, 'Segoe UI', Arial, sans-serif"
           fontWeight="600"
           fontSize="21"
           aria-hidden="true"

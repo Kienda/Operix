@@ -191,6 +191,472 @@ const fr = {
     "Cette personne a déjà un bulletin pour cette période de paie.",
   "GNF requires whole units":
     "Les montants en GNF doivent être des nombres entiers.",
+  "Invalid credentials":
+    "L’e-mail ou le mot de passe est incorrect.",
+  "No organization access":
+    "Ce compte n’a accès à aucune entreprise.",
+  "Invalid refresh token":
+    "Votre session a expiré. Reconnectez-vous.",
+  "Role is not assigned":
+    "Ce rôle ne vous est pas attribué.",
+  "Session is no longer active":
+    "Votre session a expiré. Reconnectez-vous.",
+  "Invalid password":
+    "Le mot de passe est incorrect.",
+  "Current MFA code required":
+    "Saisissez le code actuel de votre application d’authentification.",
+  "Invalid or expired MFA enrollment":
+    "Cette activation a expiré. Recommencez la connexion en deux étapes.",
+  "Your role requires MFA; it cannot be turned off":
+    "Votre rôle exige la connexion en deux étapes. Elle ne peut pas être désactivée.",
+  "Invalid MFA code":
+    "Ce code n’est pas valide. Vérifiez l’heure de votre téléphone et réessayez.",
+  "Invalid or expired reset link":
+    "Ce lien est invalide ou expiré. Demandez-en un nouveau.",
+  "Role does not belong to this organization":
+    "Ce rôle n’existe pas dans votre entreprise.",
+  "This person already has access to the organization":
+    "Cette personne a déjà accès à votre entreprise.",
+  "This invitation is invalid, expired or already used":
+    "Cette invitation est invalide, expirée ou déjà utilisée.",
+  "Invitation has invalid organization references":
+    "Cette invitation n’est plus valable. Demandez-en une nouvelle.",
+  "This account is disabled":
+    "Ce compte est désactivé.",
+  "This invitation was already used":
+    "Cette invitation a déjà été utilisée.",
+  "Unknown document type":
+    "Type de document inconnu.",
+  "Only active stamps and signatures are assigned to people":
+    "Seuls les cachets et signatures actifs peuvent être attribués à une personne.",
+  "Use a standard 8-bit, non-interlaced PNG":
+    "Utilisez une image PNG standard (8 bits, non entrelacée).",
+  "Request ID already used":
+    "Cette demande a déjà été envoyée. Rechargez la page.",
+  "Invalid document lines":
+    "Vérifiez les lignes du document.",
+  "This template has no lines of its own":
+    "Ce modèle ne contient pas de lignes.",
+  "Each picture can only be used once":
+    "Chaque image ne peut être utilisée qu’une fois.",
+  "Standard template not found":
+    "Modèle standard introuvable.",
+  "Unknown plan or company":
+    "Offre ou entreprise inconnue.",
+  "Unknown timezone":
+    "Fuseau horaire inconnu.",
+  "Invalid timezone":
+    "Fuseau horaire invalide.",
+  "Insufficient permissions":
+    "Votre rôle ne permet pas cette action.",
+  "Nothing to change":
+    "Aucune modification à enregistrer.",
+  "Use roleIds or roleId":
+    "Choisissez au moins un rôle.",
+  "Invalid assigned roles":
+    "Les rôles choisis ne sont pas valides.",
+  "Transfer ownership before changing an owner role":
+    "Désignez d’abord un autre propriétaire avant de modifier ce rôle.",
+  "An owner cannot be suspended":
+    "Un propriétaire ne peut pas être suspendu.",
+  "Invitation not found":
+    "Invitation introuvable.",
+  "This invitation was already accepted":
+    "Cette invitation a déjà été acceptée.",
+  "Member not found":
+    "Collègue introuvable.",
+  "You cannot change your own access":
+    "Vous ne pouvez pas modifier votre propre accès.",
+  "Invalid billing duration":
+    "La durée de facturation n’est pas valide.",
+  "Guinea add-on rates require GNF":
+    "Les tarifs des options doivent être en GNF.",
+  "Explicit plan entitlements required":
+    "Précisez les fonctions incluses dans l’offre.",
+  "Additional modules must not duplicate included features":
+    "Un module supplémentaire est déjà inclus dans l’offre.",
+  "Invalid percentage discount":
+    "La remise en pourcentage n’est pas valide.",
+  "This role is not available in this organization":
+    "Ce rôle n’est pas disponible dans votre entreprise.",
+  "You cannot grant a role with more access than your own":
+    "Vous ne pouvez pas attribuer un rôle ayant plus d’accès que le vôtre.",
+  "Select at least one branch for this person":
+    "Choisissez au moins un établissement pour cette personne.",
+  "Invalid branch for this organization":
+    "Cet établissement n’existe pas dans votre entreprise.",
+  "Branch is outside your access scope":
+    "Vous n’avez pas accès à cet établissement.",
+  "Invalid subscription entitlements":
+    "Les droits de l’abonnement ne sont pas valides.",
+  "Sign in to request an upgrade":
+    "Connectez-vous pour demander une évolution.",
+  "Commercial inquiries are not configured":
+    "Le formulaire n’est pas encore disponible. Contactez directement GHT.",
+  "Inquiry request ID already used":
+    "Cette demande a déjà été envoyée.",
+  "Discount cannot exceed 100 percent":
+    "La remise ne peut pas dépasser 100 %.",
+  "Invalid support email":
+    "L’e-mail d’assistance n’est pas valide.",
+  "Inquiry not found":
+    "Demande introuvable.",
+  "Only an unpaid invoice without pending funds can be voided":
+    "Seule une facture impayée, sans paiement en attente, peut être annulée.",
+  "An activated subscription is required":
+    "Un abonnement activé est nécessaire.",
+  "Expiration must follow activation":
+    "La date d’expiration doit suivre la date d’activation.",
+  "Invalid model selection":
+    "Le modèle choisi n’est pas valide.",
+  "Invalid budget currency":
+    "La devise du budget n’est pas valide.",
+  "Official issuer company name is required":
+    "Le nom officiel de la société émettrice est obligatoire.",
+  "Invalid issuer branding":
+    "L’identité de la société émettrice n’est pas valide.",
+  "Invalid brand color":
+    "La couleur n’est pas valide.",
+  "Invalid official payment instructions":
+    "Les instructions de paiement ne sont pas valides.",
+  "Receipt not available":
+    "Ce reçu n’est pas disponible.",
+  "Receipt not yet available":
+    "Ce reçu n’est pas encore disponible.",
+  "Agent must be an active GHT member":
+    "L’agent doit être un membre actif de GHT.",
+  "Active agent registration required":
+    "L’agent doit d’abord être enregistré.",
+  "Collection receipt not found":
+    "Reçu d’encaissement introuvable.",
+  "Override must have a future expiry after its effective date":
+    "La fin de l’exception doit être postérieure à son début.",
+  "Override request ID already used":
+    "Cette demande a déjà été envoyée. Rechargez la page.",
+  "Override not found":
+    "Exception introuvable.",
+  "Unknown feature":
+    "Fonction inconnue.",
+  "Feature is not implemented and tested; global release is unavailable":
+    "Cette fonction n’est pas encore prête et ne peut pas être activée.",
+  "Subscription not found":
+    "Abonnement introuvable.",
+  "Lifecycle request ID already used":
+    "Cette demande a déjà été envoyée. Rechargez la page.",
+  "A trial is only available once before activation":
+    "L’essai n’est possible qu’une seule fois, avant l’activation.",
+  "Only an unexpired suspended subscription can be resumed":
+    "Seul un abonnement suspendu et non expiré peut être réactivé.",
+  "SMTP must be configured for controlled company onboarding":
+    "Configurez d’abord l’envoi d’e-mails avant d’inscrire une entreprise.",
+  "SMTP must be configured":
+    "Configurez d’abord l’envoi d’e-mails.",
+  "SMTP is not configured":
+    "L’envoi d’e-mails n’est pas configuré.",
+  "SMTP connectivity check failed":
+    "Le serveur d’envoi d’e-mails ne répond pas.",
+  "Email delivery is not configured":
+    "L’envoi d’e-mails n’est pas configuré.",
+  "Email could not be delivered; try again later":
+    "L’e-mail n’a pas pu être envoyé. Réessayez plus tard.",
+  "Onboarding request ID already used":
+    "Cette inscription a déjà été envoyée. Rechargez la page.",
+  "Company slug is already in use":
+    "Cet identifiant d’entreprise est déjà utilisé.",
+  "Select a configured active plan":
+    "Choisissez une offre active et configurée.",
+  "Managed company not found":
+    "Entreprise introuvable.",
+  "The company already has an active administrator":
+    "L’entreprise a déjà un administrateur actif.",
+  "This module cannot be changed through company activation":
+    "Ce module ne peut pas être modifié ici.",
+  "Module not found":
+    "Module introuvable.",
+  "GHT control-plane membership required":
+    "Cette action est réservée à l’équipe GHT.",
+  "GHT platform membership required":
+    "Cette action est réservée à l’équipe GHT.",
+  "Request ID already used for a different subscription invoice":
+    "Cette demande a déjà été envoyée. Rechargez la page.",
+  "Customer company not found":
+    "Entreprise cliente introuvable.",
+  "Customer company is suspended":
+    "L’entreprise cliente est suspendue.",
+  "Assign or resume a subscription first":
+    "Attribuez ou réactivez d’abord un abonnement.",
+  "An open subscription invoice already exists":
+    "Une facture d’abonnement est déjà ouverte.",
+  "An active, explicitly configured plan is required":
+    "Une offre active et configurée est nécessaire.",
+  "Additional modules must be implemented and globally available":
+    "Les modules supplémentaires doivent être disponibles.",
+  "Additional module is globally unavailable":
+    "Ce module supplémentaire n’est pas disponible.",
+  "Received agent cash cannot be erased by rejection; reconcile the collection or investigate it":
+    "Des espèces déjà reçues par un agent ne peuvent pas être refusées. Rapprochez l’encaissement ou vérifiez-le.",
+  "Company access is suspended":
+    "L’accès de l’entreprise est suspendu.",
+  "Subscription is no longer eligible for this invoice":
+    "L’abonnement ne permet plus de régler cette facture.",
+  "Verification would overpay the subscription invoice":
+    "Ce paiement dépasserait le montant de la facture d’abonnement.",
+  "Concurrent billing decision; retry the same payment":
+    "Une autre personne traite ce paiement. Réessayez.",
+  "Record subscription funds against a GHT subscription invoice":
+    "Enregistrez ce paiement sur une facture d’abonnement GHT.",
+  "Paid activation and renewal require independently verified subscription invoice payments":
+    "L’activation nécessite un paiement confirmé de la facture d’abonnement.",
+  "Activate the subscription before extending it":
+    "Activez l’abonnement avant de le prolonger.",
+  "Invalid history filter":
+    "Le filtre de l’historique n’est pas valide.",
+  "Concurrent operation; retry the same request":
+    "Une autre personne modifie la même chose. Réessayez.",
+  "Record data is too large":
+    "Cette fiche contient trop d’informations.",
+  "dueDate: must not be before startDate":
+    "La date d’échéance ne peut pas précéder la date de début.",
+  "You do not have permission to access this module":
+    "Votre rôle ne donne pas accès à ce module.",
+  "Reference is invalid or outside your access scope":
+    "Un élément lié n’existe pas ou ne vous est pas accessible.",
+  "Invalid record status":
+    "Ce statut n’est pas valide.",
+  "Record control fields cannot be supplied in JSON data":
+    "Ces informations ne peuvent pas être modifiées ici.",
+  "Command fields cannot be supplied when creating a record":
+    "Ces informations ne peuvent pas être saisies à la création.",
+  "Invalid pagination":
+    "Cette page de résultats n’existe pas.",
+  "Search is too long":
+    "Votre recherche est trop longue.",
+  "Invalid assignee":
+    "Cette personne ne peut pas être choisie.",
+  "Record not found":
+    "Élément introuvable.",
+  "This status cannot be set when creating the record":
+    "Ce statut ne peut pas être choisi à la création.",
+  "Numbers are assigned by Operix for this record type":
+    "Operix attribue lui-même ce numéro.",
+  "Customer record scope required":
+    "Votre rôle ne donne pas accès à ces clients.",
+  "Use the archive command":
+    "Utilisez le bouton d’archivage.",
+  "You can only update the status of your tasks":
+    "Vous pouvez seulement changer le statut de vos tâches.",
+  "You cannot set this task status":
+    "Vous ne pouvez pas choisir ce statut.",
+  "Protected state transition requires a domain command":
+    "Ce statut change uniquement avec les boutons prévus.",
+  "This status is not allowed for this record type":
+    "Ce statut n’existe pas pour cet élément.",
+  "Approved expense data is immutable":
+    "Une dépense approuvée ne peut plus être modifiée.",
+  "Sent purchase order data is immutable":
+    "Un bon de commande envoyé ne peut plus être modifié.",
+  "A task cannot move to another project":
+    "Une tâche ne peut pas changer de projet.",
+  "Ownership cannot be changed through generic PATCH":
+    "Le responsable ne peut pas être modifié ici.",
+  "Self scope cannot reassign records":
+    "Votre rôle ne permet pas de réattribuer cet élément.",
+  "Customer ownership cannot change":
+    "Le client de cet élément ne peut pas changer.",
+  "Finish or cancel the workflow before archiving":
+    "Terminez ou annulez cet élément avant de l’archiver.",
+  "Bearer token required":
+    "Votre session a expiré. Reconnectez-vous.",
+  "Invalid or expired access token":
+    "Votre session a expiré. Reconnectez-vous.",
+  "Invalid authentication context":
+    "Votre session a expiré. Reconnectez-vous.",
+  "User does not belong to this organization":
+    "Vous n’avez pas accès à cette entreprise.",
+  "User account is disabled":
+    "Ce compte est désactivé.",
+  "Active role has been revoked; select an assigned role":
+    "Votre rôle actif a été retiré. Choisissez-en un autre.",
+  "Invalid membership role":
+    "Votre rôle n’est plus valide. Contactez votre administrateur.",
+  "Your access to this organization is suspended":
+    "Votre accès à cette entreprise est suspendu.",
+  "Organization-wide scope required":
+    "Cette action demande un accès à toute l’entreprise.",
+  "User reference is outside this organization or branch":
+    "Cette personne n’appartient pas à cet établissement.",
+  "Sensitive employee fields require employees.view_sensitive":
+    "Votre rôle ne donne pas accès à ces informations du personnel.",
+  "No open shift found for this check-in":
+    "Aucun service en cours pour ce pointage.",
+  "Shift is not open for checkout":
+    "Ce service n’est pas ouvert.",
+  "Invalid shift check-in":
+    "L’arrivée pointée n’est pas valide.",
+  "Shift already checked out":
+    "Le départ a déjà été pointé.",
+  "Shift changed; reload before retrying":
+    "Ce service a changé. Rechargez la page.",
+  "No pending attendance record found":
+    "Aucun pointage en attente.",
+  "Month must use the YYYY-MM format":
+    "Choisissez un mois valide.",
+  "Tax rate must be between 0 and 100":
+    "Le taux de taxe doit être compris entre 0 et 100.",
+  "taxRate must be between 0 and 100":
+    "Le taux de taxe doit être compris entre 0 et 100.",
+  "Description is required":
+    "La désignation est obligatoire.",
+  "Discount exceeds line amount":
+    "La remise dépasse le montant de la ligne.",
+  "Invalid branding fields":
+    "Les informations de l’entreprise ne sont pas valides.",
+  "Edit the company identity in Document Studio":
+    "Modifiez l’identité de l’entreprise dans « Documents personnalisés ».",
+  "Invalid customer or branch":
+    "Le client ou l’établissement n’est pas valide.",
+  "Stock item must match the invoice branch, currency and unit":
+    "Le produit doit avoir le même établissement, la même devise et la même unité que la facture.",
+  "Invoice not found":
+    "Facture introuvable.",
+  "An invoice with a recorded payment cannot be cancelled":
+    "Une facture avec un paiement enregistré ne peut pas être annulée.",
+  "Void the official document before cancelling this invoice":
+    "Annulez d’abord le document officiel lié à cette facture.",
+  "Accepted quotation not found":
+    "Devis accepté introuvable.",
+  "Quotation has no itemized pricing":
+    "Ce devis n’a pas de lignes chiffrées.",
+  "Invalid historical quotation lines":
+    "Les lignes de ce devis ne sont pas valides.",
+  "Contract not found":
+    "Contrat introuvable.",
+  "Amount must be positive":
+    "Le montant doit être supérieur à zéro.",
+  "Unsupported posting currency":
+    "Cette devise n’est pas prise en charge.",
+  "Issued receipt not found":
+    "Reçu introuvable.",
+  "Subscription receipt not found":
+    "Reçu d’abonnement introuvable.",
+  "Public sharing is only available for business invoices and verified business-payment receipts":
+    "Seuls les factures et les reçus de paiements confirmés peuvent être partagés.",
+  "Select an active colleague in this company":
+    "Choisissez un collègue actif de l’entreprise.",
+  "Share not found":
+    "Lien de partage introuvable.",
+  "Shared document not found":
+    "Ce document partagé n’existe plus.",
+  "Select one supported currency":
+    "Choisissez une seule devise.",
+  "Customer not found":
+    "Client introuvable.",
+  "Unsupported template, language or print format":
+    "Ce modèle, cette langue ou ce format n’est pas disponible.",
+  "Expense not found":
+    "Dépense introuvable.",
+  "A different authorized user must approve this expense":
+    "Une autre personne autorisée doit approuver cette dépense.",
+  "Expense is not awaiting approval":
+    "Cette dépense n’attend pas d’approbation.",
+  "Customer and transaction must belong to the same branch":
+    "Le client et l’opération doivent appartenir au même établissement.",
+  "Payment not found":
+    "Paiement introuvable.",
+  "Verified payment not found":
+    "Paiement confirmé introuvable.",
+  "Duplicate invoice allocation":
+    "La même facture est indiquée deux fois.",
+  "Allocated amount exceeds payment amount":
+    "Le montant réparti dépasse le paiement.",
+  "Payment number already used for a different request":
+    "Ce numéro de paiement est déjà utilisé. Rechargez la page.",
+  "Invoice does not match customer, currency, branch or access scope":
+    "La facture ne correspond pas à ce client, cette devise ou cet établissement.",
+  "Payment is more than the invoice balance":
+    "Le paiement dépasse le reste à payer.",
+  "Payment cannot be verified":
+    "Ce paiement ne peut pas être confirmé.",
+  "Invalid invoice allocation":
+    "La répartition du paiement n’est pas valide.",
+  "Invoice balance requires reconciliation before posting":
+    "Le solde de cette facture doit être vérifié avant toute opération.",
+  "Payment would overpay invoice":
+    "Ce paiement dépasserait le montant de la facture.",
+  "The period must end after it starts":
+    "La période doit se terminer après son début.",
+  "A report covers at most one year":
+    "Un rapport couvre un an au maximum.",
+  "Purchase order not found":
+    "Bon de commande introuvable.",
+  "Purchase order requires unique planned item quantities":
+    "Chaque produit commandé doit apparaître une seule fois, avec une quantité.",
+  "Duplicate receiving item":
+    "Le même produit est indiqué deux fois.",
+  "Receiving key already used with different quantities":
+    "Cette réception a déjà été envoyée. Rechargez la page.",
+  "Send the purchase order before receiving":
+    "Marquez d’abord le bon de commande comme envoyé.",
+  "Purchase order receipt limit reached":
+    "Ce bon de commande a atteint le nombre maximal de réceptions.",
+  "Received quantity exceeds the purchase order":
+    "La quantité reçue dépasse la commande.",
+  "Inventory item not found":
+    "Produit introuvable.",
+  "Inventory requires an organization or branch scope":
+    "Votre rôle ne donne pas accès au stock.",
+  "Receive a purchase order through its dedicated receiving command":
+    "Réceptionnez cette commande depuis le bon de commande.",
+  "Unsupported movement":
+    "Ce mouvement n’est pas possible.",
+  "An adjustment requires a meaningful reason":
+    "Expliquez l’écart, en 10 caractères au minimum.",
+  "Stock reference belongs to another branch":
+    "Ce document appartient à un autre établissement.",
+  "Idempotency key already used for another movement":
+    "Ce mouvement a déjà été envoyé. Rechargez la page.",
+  "Legacy movements require reconciliation":
+    "Le stock de ce produit doit être vérifié avant toute opération.",
+  "Stock balance requires reconciliation before posting":
+    "Le stock de ce produit doit être vérifié avant toute opération.",
+  "Opening stock has already been established":
+    "Le stock de départ a déjà été enregistré.",
+  "Insufficient available inventory":
+    "Le stock disponible est insuffisant.",
+  "Lead not found":
+    "Prospect introuvable.",
+  "Qualify the lead before conversion":
+    "Passez d’abord le prospect à l’étape « Prêt à acheter ».",
+  "Purchase record not found":
+    "Achat introuvable.",
+  "A different authorized user must approve this request":
+    "Une autre personne autorisée doit approuver cette demande.",
+  "Purchase record is not in the required state":
+    "Cet achat n’est plus à l’étape attendue. Rechargez la page.",
+  "Project not found":
+    "Projet introuvable.",
+  "Project cannot be started from its current state":
+    "Ce projet ne peut pas démarrer depuis son statut actuel.",
+  "This project is on hold; resume it instead":
+    "Ce projet est en pause. Reprenez-le.",
+  "A reason is required to put a project on hold":
+    "Indiquez pourquoi le projet est mis en pause.",
+  "A reason is required to cancel a project":
+    "Indiquez pourquoi le projet est annulé.",
+  "Quotation total is too large":
+    "Le total du devis est trop élevé.",
+  "Customer is invalid or outside your access scope":
+    "Ce client n’existe pas ou ne vous est pas accessible.",
+  "The quotation must belong to the customer branch":
+    "Le devis doit appartenir à l’établissement du client.",
+  "Only draft quotations can be edited":
+    "Seuls les devis en brouillon peuvent être modifiés.",
+  "A quotation cannot move to another branch":
+    "Un devis ne peut pas changer d’établissement.",
+  "Quotation not found":
+    "Devis introuvable.",
+  "This quotation has expired; revise and resend it before accepting":
+    "Ce devis a expiré. Mettez-le à jour et renvoyez-le avant de l’accepter.",
 };
 
 const translate = (text) => (Object.hasOwn(fr, text) ? fr[text] : text);

@@ -130,6 +130,105 @@ describe('Commercial documents over HTTP and PostgreSQL', () => {
     expect(converted.status).toBe(201);
     expect((await call(w.a.owner, 'POST', path, {})).body.id).toBe(converted.body.id);
   });
+  it('cancels an unpaid invoice once, returns its goods and keeps the document', async () => {
+    const item = await call(w.a.owner, 'POST', '/inventory/items', {
+      code: `CX-${randomUUID().slice(0, 8)}`,
+      name: 'Synthetic cement',
+      category: 'materials',
+      unit: 'kg',
+      currency: 'GNF',
+      branchId: w.HQ,
+      salePrice: '100',
+    });
+    expect(item.body).toMatchObject({ salePrice: '100' });
+    const stock = async () =>
+      (
+        await db().inventoryItem.findUniqueOrThrow({ where: { id: item.body.id } })
+      ).quantity.toString();
+    await call(w.a.owner, 'POST', `/inventory/items/${item.body.id}/movements`, {
+      type: 'INITIAL',
+      quantity: '10',
+      idempotencyKey: randomUUID(),
+    });
+    const sale = body();
+    const invoice = await issue({
+      ...sale,
+      items: [{ ...sale.items[0]!, inventoryItemId: item.body.id }],
+    } as never);
+    expect(invoice.status, JSON.stringify(invoice.body)).toBe(201);
+    expect(await stock()).toBe('7.5');
+    const path = `/commercial/invoices/${invoice.body.id}/cancel`;
+    const reason = { reason: 'Wrong customer selected' };
+    expect((await call(w.a.accountant, 'POST', path, reason)).status).toBe(403);
+    expect((await call(w.a.atlasAdmin, 'POST', path, reason)).status).toBe(404);
+    expect((await call(w.a.owner, 'POST', path, { reason: 'no' })).status).toBe(400);
+    const cancelled = await Promise.all([
+      call(w.a.owner, 'POST', path, reason),
+      call(w.a.owner, 'POST', path, reason),
+    ]);
+    expect(cancelled.map((r) => r.status)).toEqual([201, 201]);
+    expect(await stock()).toBe('10');
+    const doc = await call(w.a.owner, 'GET', `/commercial/invoices/${invoice.body.id}/document`);
+    expect(doc.body).toMatchObject({ total: '283', outstanding: '0', status: 'CANCELLED' });
+    const payment = await call(w.a.owner, 'POST', '/finance/payments', {
+      ...paymentBody(w.r.customerA, w.HQ, 100, [{ invoiceId: invoice.body.id, amount: 100 }]),
+      currency: 'GNF',
+    });
+    expect(payment.status).toBe(400);
+  });
+  it('refuses to cancel an invoice once a payment is recorded for it', async () => {
+    const invoice = await issue();
+    const payment = (amount: number) =>
+      call(w.a.owner, 'POST', '/finance/payments', {
+        ...paymentBody(w.r.customerA, w.HQ, amount, [{ invoiceId: invoice.body.id, amount }]),
+        currency: 'GNF',
+      });
+    expect((await payment(284)).status).toBe(400);
+    const first = await payment(200);
+    expect(first.status).toBe(201);
+    const cancel = await call(w.a.owner, 'POST', `/commercial/invoices/${invoice.body.id}/cancel`, {
+      reason: 'Customer changed their mind',
+    });
+    expect(cancel.status).toBe(400);
+    await call(w.a.owner, 'POST', `/finance/payments/${first.body.id}/verify`);
+    expect((await payment(84)).status).toBe(400);
+    expect((await payment(83)).status).toBe(201);
+  });
+  it('reports a period from issued invoices and confirmed payments, within the caller scope', async () => {
+    const today = new Date().toISOString().slice(0, 10);
+    const path = (from: string, to: string) => `/finance/report?from=${from}&to=${to}&currency=GNF`;
+    const report = (await call(w.a.owner, 'GET', path(today, today))).body;
+    const invoices = await db().invoice.findMany({
+      where: {
+        organizationId: w.ght.id,
+        currency: 'GNF',
+        status: { notIn: ['DRAFT', 'CANCELLED'] },
+      },
+    });
+    expect(report.invoices).toBe(invoices.length);
+    expect(Number(report.invoiced)).toBe(invoices.reduce((sum, i) => sum + Number(i.total), 0));
+    expect(Number(report.subtotal) + Number(report.tax)).toBe(Number(report.invoiced));
+    expect(report.products[0]).toMatchObject({ name: 'Synthetic material' });
+    expect(report.months).toHaveLength(1);
+    expect((await call(w.a.owner, 'GET', path('2026-02-01', '2026-01-01'))).status).toBe(400);
+    expect((await call(w.a.owner, 'GET', path('2020-01-01', '2026-01-01'))).status).toBe(400);
+    expect((await call(w.a.atlasAdmin, 'GET', path(today, today))).body.invoices).toBe(0);
+  });
+  it('finds invoices, payments and stock in the search, only inside the caller scope', async () => {
+    const invoice = await issue();
+    const find = async (actor: World['a'][keyof World['a']], q: string) =>
+      (await call(actor, 'GET', `/workspace/search?q=${q}`)).body.data as { id: string }[];
+    expect(await find(w.a.owner, invoice.body.number)).toContainEqual(
+      expect.objectContaining({ id: invoice.body.id, module: 'invoices' }),
+    );
+    expect(await find(w.a.owner, 'Synthetic%20cement')).toContainEqual(
+      expect.objectContaining({ module: 'inventory' }),
+    );
+    for (const actor of [w.a.atlasAdmin, w.a.employee])
+      expect((await find(actor, invoice.body.number)).map((row) => row.id)).not.toContain(
+        invoice.body.id,
+      );
+  });
   it('enforces plan features and expiry on direct requests without deleting history', async () => {
     const invoice = await issue();
     const plan = await db().subscriptionPlan.create({

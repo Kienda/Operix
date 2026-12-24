@@ -118,9 +118,11 @@ const RELATED_RECORDS: Record<string, string> = {
   customerId: 'customers',
   projectId: 'projects',
   quotationId: 'quotations',
+  supplierId: 'suppliers',
 };
 const RELATED_PEOPLE = [
   'assigneeUserId',
+  'assignedToUserId',
   'projectManagerUserId',
   'salespersonUserId',
   'decidedBy',

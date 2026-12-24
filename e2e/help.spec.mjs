@@ -203,9 +203,9 @@ test("the owner gets help for the page they are on, and for every area they can 
   await expect.poll(() => shot.evaluate((img) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
   await expect(shot).toHaveAttribute("alt", "Exemple de l’écran Clients, avec des données fictives");
   expect(await topics(page)).toEqual([
-    "Clients", "Tableau de bord", "Devis", "Documents et ventes", "Documents personnalisés",
+    "Clients", "Tableau de bord", "Prospects", "Devis", "Factures et paiements", "Documents personnalisés",
     "Projets", "Tâches", "Mes présences", "Mes bulletins de paie", "Bulletins de paie",
-    "Équipe et accès", "Mon abonnement", "Produits et stocks", "Mon compte",
+    "Équipe et accès", "Mon abonnement", "Produits et stocks", "Fournisseurs", "Bons de commande", "Rapports", "Mon compte",
   ]);
   // Only GHT staff get the administration guide.
   await expect(dialog).not.toContainText("Administration GHT");

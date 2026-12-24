@@ -19,9 +19,9 @@
 .lx-card textarea {
   width: 100%;
   padding: 12px;
-  border: 1px solid #b8c7cc;
+  border: 1px solid var(--px-line-strong);
   border-radius: 8px;
-  color: #123044;
+  color: var(--px-ink);
   background: white;
 }
 .lx-pre {
@@ -33,7 +33,7 @@
   gap: 12px;
 }
 .lx-record {
-  border: 1px solid #dbe4e9;
+  border: 1px solid var(--px-line);
   border-radius: 10px;
   padding: 16px;
   display: grid;
@@ -57,8 +57,8 @@
   gap: 8px;
 }
 .lx-notice {
-  background: #fff5d9;
-  border: 1px solid #e2c56b;
+  background: var(--px-amber-bg);
+  border: 1px solid var(--px-gold);
   border-radius: 8px;
   padding: 16px;
 }
@@ -76,12 +76,12 @@
 .lx-table th,
 .lx-table td {
   padding: 12px;
-  border-bottom: 1px solid #dbe4e9;
+  border-bottom: 1px solid var(--px-line);
   text-align: left;
   vertical-align: top;
 }
 .lx-muted {
-  color: #60727d;
+  color: var(--px-muted);
 }
 .lx-table small {
   display: block;

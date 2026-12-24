@@ -1,20 +1,7 @@
 /* Public landing page. Tokens come from pilot.css. */
-@font-face {
-  font-family: Oxanium;
-  src: url("./fonts/oxanium-wght.ttf") format("truetype");
-  font-weight: 200 800;
-  font-display: swap;
-}
 .px-lp {
-  --px-teal: #03858e;
   --px-teal-ink: #037780;
-  --px-gold: #ffc41d;
   --px-white: #fff;
-}
-.px-lp h1,
-.px-lp h2,
-.px-lp h3 {
-  font-family: Oxanium, Montserrat, sans-serif;
 }
 .gx-plans {
   display: grid;
@@ -47,15 +34,15 @@
 }
 .gx-price {
   font-weight: 700;
-  color: #03858e;
+  color: var(--px-teal);
   font-size: 20px;
 }
 .gx-recommended {
-  border: 2px solid #03858e;
-  box-shadow: 0 8px 32px #03858e16;
+  border: 2px solid var(--px-teal);
+  box-shadow: 0 8px 32px rgb(13 148 136 / 0.09);
 }
 .gx-badge {
-  background: #ffc41d;
+  background: var(--px-gold);
   color: #152333;
   position: absolute;
   top: -14px;
@@ -80,36 +67,18 @@
 .gx-inquiry select {
   max-width: 100%;
 }
-.gx-categories {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 18px;
-}
-.gx-categories article {
-  padding: 18px;
-  border-left: 3px solid #03858e;
-  background: white;
-}
-.gx-categories h3 {
-  font-size: 17px;
-}
-.gx-categories p {
-  font-size: 13px;
-}
 .gx-success {
   padding: 24px;
   background: #e6f5f1;
   border-radius: 12px;
 }
 @media (max-width: 1000px) {
-  .gx-plans,
-  .gx-categories {
+  .gx-plans {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 @media (max-width: 600px) {
-  .gx-plans,
-  .gx-categories {
+  .gx-plans {
     grid-template-columns: 1fr;
   }
   .gx-inquiry {
@@ -241,9 +210,6 @@
 }
 .px-lp-hero h1 span {
   display: block;
-}
-.px-lp-hero h1 .px-lp-accent {
-  color: var(--px-teal-bright);
 }
 .px-lp-rule {
   display: block;
@@ -519,4 +485,10 @@
     justify-content: center;
     padding-block: 20px;
   }
+}
+.px-lp-module .px-lp-plan {
+  margin-top: 12px;
+  color: var(--px-teal-ink);
+  font-size: 14px;
+  font-weight: 600;
 }

@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /api/v1/public/
+Disallow: /api/
+
+Sitemap: https://operix.globalhightech.com/sitemap.xml

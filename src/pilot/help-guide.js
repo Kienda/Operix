@@ -12,14 +12,18 @@ export const HELP_TOPICS = [
     label: "nav.dashboard",
     picture: true,
     intro: {
-      fr: "Le tableau de bord résume ce qui vous concerne aujourd’hui : chiffres autorisés pour votre rôle et tâches ouvertes qui vous sont confiées.",
-      en: "The dashboard sums up what concerns you today: the figures your role may see and the open tasks assigned to you.",
+      fr: "Le tableau de bord résume ce qui vous concerne aujourd’hui : ce qu’il faut traiter, les chiffres autorisés pour votre rôle et vos tâches ouvertes.",
+      en: "The dashboard sums up what concerns you today: what needs attention, the figures your role may see and your open tasks.",
     },
     steps: [
       step(
-        "Utilisez les boutons du haut pour aller vite : « Nouveau client », « Nouveau devis », « Nouveau projet ».",
-        "Use the buttons at the top as shortcuts: “New customer”, “New quotation”, “New project”.",
-        "customers.create",
+        "« Rechercher », en haut de chaque page, retrouve un client, une facture ou un produit par son nom, son numéro ou son téléphone.",
+        "“Search”, at the top of every page, finds a customer, invoice or product by name, number or phone.",
+      ),
+      step(
+        "« À traiter » signale les factures en retard, les paiements à confirmer et les produits à réapprovisionner. Cliquez pour ouvrir la liste.",
+        "“Needs your attention” points out overdue invoices, payments to confirm and products to restock. Click to open the list.",
+        "invoices.view",
       ),
       step(
         "La liste « Mes tâches ouvertes » montre le travail qui vous est confié. Cliquez sur une tâche pour l’ouvrir.",
@@ -39,8 +43,8 @@ export const HELP_TOPICS = [
     permission: "customers.view",
     picture: true,
     intro: {
-      fr: "La liste des entreprises et des particuliers avec qui vous travaillez, par agence.",
-      en: "The companies and people you work with, by branch.",
+      fr: "La liste des entreprises et des particuliers avec qui vous travaillez, par établissement.",
+      en: "The companies and people you work with, by establishment.",
     },
     steps: [
       step(
@@ -53,14 +57,42 @@ export const HELP_TOPICS = [
         "customers.create",
       ),
       step(
-        "Ouvrez un client pour voir ses coordonnées, ses devis, ses projets et son relevé. « Modifier » met à jour sa fiche.",
-        "Open a customer to see their details, quotations, projects and statement. “Edit” updates their record.",
+        "Ouvrez un client pour voir ses coordonnées, ses factures, ce qu’il doit, ses devis et ses projets. « Modifier » met à jour sa fiche.",
+        "Open a customer to see their details, invoices, what they owe, quotations and projects. “Edit” updates their record.",
         "customers.update",
       ),
       step(
         "Depuis la fiche d’un client, « Nouveau projet » crée directement un projet pour lui.",
         "From a customer’s page, “New project” creates a project for them directly.",
         "projects.create",
+      ),
+    ],
+  },
+  {
+    id: "leads",
+    path: "/leads",
+    label: "nav.leads",
+    permission: "leads.view",
+    picture: false,
+    intro: {
+      fr: "Les personnes et entreprises intéressées, avant qu’elles ne deviennent clientes.",
+      en: "Interested people and companies, before they become customers.",
+    },
+    steps: [
+      step(
+        "Cliquez sur « Nouveau prospect » pour noter une personne intéressée, son téléphone et la valeur estimée.",
+        "Click “New lead” to note an interested person, their phone and the expected value.",
+        "leads.create",
+      ),
+      step(
+        "Changez son étape dans la liste : « Contacté », « Prêt à acheter » ou « Perdu ».",
+        "Change their stage in the list: “Contacted”, “Ready to buy” or “Lost”.",
+        "leads.update",
+      ),
+      step(
+        "Quand le prospect est « Prêt à acheter », « Convertir en client » crée sa fiche client.",
+        "Once a lead is “Ready to buy”, “Make a customer” creates their customer record.",
+        "leads.convert",
       ),
     ],
   },
@@ -124,19 +156,28 @@ export const HELP_TOPICS = [
     },
     steps: [
       step(
-        "Pour facturer, ouvrez l’onglet « Factures », choisissez le client et la devise, ajoutez les lignes puis cliquez sur « Émettre la facture ».",
-        "To invoice, open the “Invoices” tab, choose the customer and currency, add the lines, then click “Issue invoice”.",
+        "Pour facturer, cliquez sur « Nouvelle facture », choisissez le client, ajoutez les lignes, vérifiez le total puis cliquez sur « Émettre la facture ».",
+        "To invoice, click “New invoice”, choose the customer, add the lines, check the total, then click “Issue invoice”.",
         "invoices.create",
       ),
       step(
-        "Quand le client paie, ouvrez la facture et cliquez sur « Enregistrer un paiement » : montant, mode de paiement et référence.",
-        "When the customer pays, open the invoice and click “Record payment”: amount, payment method and reference.",
+        "Quand le client paie, cliquez sur « Enregistrer un paiement » : montant, mode de paiement et référence.",
+        "When the customer pays, click “Record payment”: amount, payment method and reference.",
         "payments.record",
       ),
       step(
         "Après avoir vérifié que l’argent est bien arrivé, cliquez sur « Confirmer la réception du paiement ». Le reçu devient disponible.",
         "After checking that the money has arrived, click “Confirm payment received”. The receipt becomes available.",
         "payments.verify",
+      ),
+      step(
+        "Une facture en retard ? Ouvrez-la et cliquez sur « Envoyer au client » : Operix prépare le rappel pour WhatsApp ou l’e-mail.",
+        "An overdue invoice? Open it and click “Send to customer”: Operix prepares the reminder for WhatsApp or email.",
+      ),
+      step(
+        "Une erreur sur une facture impayée ? Ouvrez-la, cliquez sur « Annuler la facture » et indiquez le motif. Les articles reviennent en stock.",
+        "A mistake on an unpaid invoice? Open it, click “Cancel invoice” and give the reason. The goods return to stock.",
+        "invoices.cancel",
       ),
       step(
         "« Imprimer / Enregistrer en PDF » imprime la facture ou le reçu. « Relevé de compte client » montre tout ce qu’un client doit.",
@@ -239,6 +280,11 @@ export const HELP_TOPICS = [
       en: "The work assigned to you, and your team’s if your role allows it.",
     },
     steps: [
+      step(
+        "« Nouvelle tâche » confie un travail à une personne : choisissez le projet, la personne et l’échéance.",
+        "“New task” gives a piece of work to someone: choose the project, the person and the due date.",
+        "tasks.create",
+      ),
       step(
         "« Mes tâches » montre ce qui vous est confié. Le filtre « Statut » affiche les tâches ouvertes ou terminées.",
         "“Assigned to me” shows what is assigned to you. The “Status” filter shows open or finished tasks.",
@@ -345,13 +391,13 @@ export const HELP_TOPICS = [
     permission: "users.manage",
     picture: true,
     intro: {
-      fr: "Invitez votre personnel, choisissez son rôle et ses agences, et retirez l’accès à son départ.",
-      en: "Invite staff, set their role and branches, and remove access when someone leaves.",
+      fr: "Invitez votre personnel, choisissez son rôle et ses établissements, et retirez l’accès à son départ.",
+      en: "Invite staff, set their role and establishments, and remove access when someone leaves.",
     },
     steps: [
       step(
-        "Cliquez sur « Inviter un membre », saisissez son e-mail, choisissez son rôle et ses agences, puis « Envoyer l’invitation ».",
-        "Click “Invite staff”, enter their email, choose their role and branches, then “Send invitation”.",
+        "Cliquez sur « Inviter un membre », saisissez son e-mail, choisissez son rôle et ses établissements, puis « Envoyer l’invitation ».",
+        "Click “Invite staff”, enter their email, choose their role and establishments, then “Send invitation”.",
       ),
       step(
         "La personne reçoit un e-mail pour créer son mot de passe. Tant qu’elle ne l’a pas fait, l’invitation reste dans « Invitations en attente ».",
@@ -401,23 +447,108 @@ export const HELP_TOPICS = [
     permission: "inventory.view",
     picture: true,
     intro: {
-      fr: "Vos produits en stock, les entrées et l’historique des mouvements.",
-      en: "Your stock products, receipts of goods and movement history.",
+      fr: "Ce que vous avez en stock, ce que cela vaut et ce qu’il faut réapprovisionner.",
+      en: "What you have in stock, what it is worth and what to restock.",
     },
     steps: [
       step(
-        "Pour suivre un nouvel article, remplissez « Créer le produit » : code, nom, unité, coût et stock minimum.",
-        "To track a new item, fill in “Create stock product”: code, name, unit, cost and minimum stock.",
+        "Pour suivre un nouvel article, cliquez sur « Nouveau produit » : nom, code, unité, prix de vente, stock minimum et quantité actuelle.",
+        "To track a new item, click “New product”: name, code, unit, selling price, minimum stock and current quantity.",
         "inventory.receive",
       ),
       step(
-        "À l’arrivée de marchandises, utilisez « Réceptionner le stock » : produit, quantité et agence.",
-        "When goods arrive, use “Receive stock”: product, quantity and branch.",
+        "À l’arrivée de marchandises, cliquez sur « Entrée / sortie » et choisissez « Réception de marchandises ».",
+        "When goods arrive, click “Stock in / out” and choose “Goods received”.",
         "inventory.receive",
       ),
       step(
-        "« Historique des mouvements de stock » montre chaque entrée et sortie, avec la personne et la date.",
-        "“Stock movement history” shows every receipt and issue, with the person and date.",
+        "Les factures déduisent le stock elles-mêmes. Pour un article utilisé sur un chantier, choisissez « Sortie pour un travail ».",
+        "Invoices take goods out of stock themselves. For an item used on a job, choose “Taken out for work”.",
+        "inventory.issue",
+      ),
+      step(
+        "Après un comptage, choisissez « Inventaire (comptage) » et saisissez la quantité comptée : Operix enregistre l’écart.",
+        "After counting, choose “Stock count” and enter the quantity you counted: Operix records the difference.",
+        "inventory.adjust",
+      ),
+      step(
+        "L’icône « Historique » montre chaque entrée et sortie d’un produit.",
+        "The “History” icon shows everything that came in and went out for a product.",
+      ),
+    ],
+  },
+  {
+    id: "suppliers",
+    path: "/suppliers",
+    label: "nav.suppliers",
+    permission: "suppliers.view",
+    picture: false,
+    intro: {
+      fr: "Les entreprises auprès desquelles vous achetez.",
+      en: "The companies you buy from.",
+    },
+    steps: [
+      step(
+        "Cliquez sur « Nouveau fournisseur » et enregistrez son nom, son téléphone et ses conditions de paiement.",
+        "Click “New supplier” and save their name, phone and payment terms.",
+        "suppliers.manage",
+      ),
+      step(
+        "Le fournisseur peut ensuite être choisi dans un bon de commande.",
+        "The supplier can then be chosen in a purchase order.",
+      ),
+    ],
+  },
+  {
+    id: "purchase-orders",
+    path: "/purchase-orders",
+    label: "nav.purchaseOrders",
+    permission: "purchase_orders.view",
+    picture: false,
+    intro: {
+      fr: "Ce que vous avez commandé à vos fournisseurs et ce qui est déjà arrivé.",
+      en: "What you ordered from your suppliers and what has already arrived.",
+    },
+    steps: [
+      step(
+        "Cliquez sur « Nouveau bon de commande », choisissez le fournisseur et les produits, puis enregistrez.",
+        "Click “New purchase order”, choose the supplier and the products, then save.",
+        "purchase_orders.create",
+      ),
+      step(
+        "« Imprimer / PDF » permet de l’envoyer au fournisseur. Puis cliquez sur « Marquer comme envoyé ».",
+        "“Print / PDF” lets you send it to the supplier. Then click “Mark as sent”.",
+        "purchase_orders.send",
+      ),
+      step(
+        "À la livraison, cliquez sur « Réceptionner » et saisissez ce qui est réellement arrivé. Le stock est mis à jour.",
+        "On delivery, click “Receive goods” and enter what really arrived. Stock is updated.",
+        "purchase_orders.receive",
+      ),
+    ],
+  },
+  {
+    id: "reports",
+    path: "/reports",
+    label: "nav.reports",
+    permission: "reports.view",
+    picture: false,
+    intro: {
+      fr: "Vos ventes, vos taxes et vos encaissements sur la période de votre choix.",
+      en: "Your sales, tax and payments received over the period you choose.",
+    },
+    steps: [
+      step(
+        "Choisissez une période (« Ce mois », « Ce trimestre »…) ou deux dates, puis la devise.",
+        "Choose a period (“This month”, “This quarter”…) or two dates, then the currency.",
+      ),
+      step(
+        "« Taxes » donne la TVA facturée sur la période, utile pour votre déclaration.",
+        "“Tax” gives the VAT invoiced over the period, useful for your return.",
+      ),
+      step(
+        "« Exporter (CSV) » ouvre les chiffres dans Excel. « Imprimer / PDF » garde une copie du rapport.",
+        "“Export (CSV)” opens the figures in Excel. “Print / PDF” keeps a copy of the report.",
       ),
     ],
   },

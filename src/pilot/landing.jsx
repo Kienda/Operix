@@ -1,12 +1,15 @@
 import React, { useEffect, useState } from "react";
 import {
   ArrowRight,
+  Boxes,
   BriefcaseBusiness,
+  ChartNoAxesCombined,
   CheckCircle2,
+  FileBadge,
   FileText,
   KeyRound,
-  ListTodo,
   LockKeyhole,
+  ReceiptText,
   ShieldCheck,
   UserCog,
   Users,
@@ -18,12 +21,15 @@ import "./landing.css";
 import { gt } from "./guinea-i18n.js";
 import { CommercialOffers, InquiryForm } from "./commercial-acquisition.jsx";
 
-// Only modules the pilot actually ships (see PilotApp NAV and dashboard.pilotNote).
+// Only what Operix really does today, with the first plan that includes it.
 const MODULES = [
-  { key: "customers", icon: Users, tone: "teal" },
+  { key: "invoices", icon: ReceiptText, tone: "teal" },
   { key: "quotations", icon: FileText, tone: "navy" },
-  { key: "projects", icon: BriefcaseBusiness, tone: "gold" },
-  { key: "tasks", icon: ListTodo, tone: "teal" },
+  { key: "customers", icon: Users, tone: "gold" },
+  { key: "documents", icon: FileBadge, tone: "teal" },
+  { key: "stock", icon: Boxes, tone: "navy", plan: "Professional" },
+  { key: "reports", icon: ChartNoAxesCombined, tone: "gold", plan: "Professional" },
+  { key: "projects", icon: BriefcaseBusiness, tone: "teal", plan: "Business" },
   { key: "team", icon: UserCog, tone: "navy" },
   { key: "security", icon: ShieldCheck, tone: "gold" },
 ];
@@ -119,8 +125,9 @@ export default function Landing() {
           <div className="px-lp-wrap px-lp-hero-grid">
             <div className="px-lp-hero-copy">
               <h1 id="px-lp-title">
-                <span>{gt("title")}</span>
-                <span className="px-lp-accent">{gt("tagline")}</span>
+                <span>{gt("headline1")} </span>
+                <span>{gt("headline2")} </span>
+                <span>{gt("headline3")}</span>
               </h1>
               <span className="px-lp-rule" aria-hidden="true" />
               <p className="px-lp-lead">{gt("intro")}</p>
@@ -140,7 +147,7 @@ export default function Landing() {
                 </button>
               </div>
               <ul className="px-lp-points">
-                {["invite", "staging", "support"].map((key) => (
+                {["invite", "local", "support"].map((key) => (
                   <li key={key}>
                     <CheckCircle2 aria-hidden="true" />{" "}
                     {t(`landing.point.${key}`)}
@@ -164,7 +171,7 @@ export default function Landing() {
               <p className="px-muted">{t("landing.modules.lead")}</p>
             </div>
             <ul className="px-lp-modules">
-              {MODULES.map(({ key, icon: Icon, tone }) => (
+              {MODULES.map(({ key, icon: Icon, tone, plan }) => (
                 <li key={key} className="px-lp-module">
                   <span
                     className={`px-lp-icon px-lp-icon-${tone}`}
@@ -174,6 +181,9 @@ export default function Landing() {
                   </span>
                   <h3>{t(`landing.module.${key}.title`)}</h3>
                   <p>{t(`landing.module.${key}.body`)}</p>
+                  {plan && (
+                    <p className="px-lp-plan">{t("landing.fromPlan", { plan })}</p>
+                  )}
                 </li>
               ))}
             </ul>
@@ -182,34 +192,6 @@ export default function Landing() {
         </section>
 
         <CommercialOffers onRequest={request} />
-        <section className="px-lp-section">
-          <div className="px-lp-wrap">
-            <h2>{gt("categories")}</h2>
-            <div className="gx-categories">
-              {[
-                "commercial",
-                "financial",
-                "stock",
-                "customers",
-                "staff",
-                "projects",
-                "operations",
-                "performance",
-              ].map((k) => (
-                <article key={k}>
-                  <h3>{gt(k)}</h3>
-                  <p>
-                    {gt(
-                      ["staff", "operations"].includes(k)
-                        ? "plannedLabel"
-                        : "available",
-                    )}
-                  </p>
-                </article>
-              ))}
-            </div>
-          </div>
-        </section>
         <section id="px-lp-contact" className="px-lp-section" tabIndex={-1}>
           <div className="px-lp-wrap">
             <h2>{gt("formTitle")}</h2>

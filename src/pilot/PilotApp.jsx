@@ -1,24 +1,40 @@
-import React, { Suspense, useEffect, useMemo, useState } from "react";
+import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import {
   BriefcaseBusiness,
   CalendarClock,
-  FilePenLine,
-  ReceiptText,
-  Wallet,
+  ChartNoAxesColumn,
+  ClipboardList,
+  CreditCard,
   FileText,
   LayoutDashboard,
   ListTodo,
   LogOut,
-  Menu,
+  Menu as MenuIcon,
+  Package,
+  Palette,
+  Plus,
+  ReceiptText,
+  ScrollText,
   Settings2,
+  Target,
+  Truck,
   UserCog,
+  UserRound,
   Users,
+  Wallet,
   X,
 } from "lucide-react";
 import { auth, session as store } from "./api.js";
-import { navigate, useRoute, migrateLegacyLinks } from "./router.js";
+import {
+  navigate,
+  useRoute,
+  migrateLegacyLinks,
+  visitId,
+} from "./router.js";
 import { onLanguage, roleName, t } from "./i18n.js";
-import { ToastProvider } from "./ui.jsx";
+import { date } from "./format.js";
+import { ErrorBoundary, Menu, ToastProvider } from "./ui.jsx";
+import { Find } from "./find.jsx";
 import { HelpButton } from "./help.jsx";
 import {
   AcceptInvite,
@@ -58,6 +74,11 @@ const Platform = React.lazy(() => import("./screens/platform.jsx"));
 const Subscription = React.lazy(() => import("./screens/subscription.jsx"));
 const Inventory = React.lazy(() => import("./screens/inventory.jsx"));
 const Studio = React.lazy(() => import("./screens/studio.jsx"));
+const Reports = React.lazy(() => import("./screens/reports.jsx"));
+const RecordBook = React.lazy(() => import("./screens/record-book.jsx"));
+const PurchaseOrders = React.lazy(() =>
+  import("./screens/purchase-orders.jsx"),
+);
 const SharedDocument = React.lazy(() => import("./screens/document-tools.jsx"));
 
 migrateLegacyLinks();
@@ -65,82 +86,178 @@ migrateLegacyLinks();
 export const can = (s, ...permissions) =>
   permissions.some((p) => s?.permissions?.includes(p));
 
-const NAV = [
-  { path: "/dashboard", label: "nav.dashboard", icon: LayoutDashboard },
+/** Menu entries by area of work; an area without an entry the role may open is left out. */
+const NAV_GROUPS = [
   {
-    path: "/customers",
-    label: "nav.customers",
-    icon: Users,
-    permission: "customers.view",
+    items: [
+      { path: "/dashboard", label: "nav.dashboard", icon: LayoutDashboard },
+      {
+        path: "/reports",
+        label: "nav.reports",
+        icon: ChartNoAxesColumn,
+        permission: ["reports.view", "invoices.view", "payments.view", "balances.view"],
+      },
+    ],
   },
   {
-    path: "/quotations",
-    label: "nav.quotations",
-    icon: FileText,
-    permission: "quotations.view",
+    title: "nav.group.sales",
+    items: [
+      {
+        path: "/customers",
+        label: "nav.customers",
+        icon: Users,
+        permission: "customers.view",
+      },
+      {
+        path: "/leads",
+        label: "nav.leads",
+        icon: Target,
+        permission: "leads.view",
+      },
+      {
+        path: "/quotations",
+        label: "nav.quotations",
+        icon: FileText,
+        permission: "quotations.view",
+      },
+      {
+        path: "/commercial",
+        label: "nav.commercial",
+        icon: ReceiptText,
+        permission: "invoices.view",
+      },
+    ],
   },
   {
-    path: "/commercial",
-    label: "nav.commercial",
-    icon: FileText,
-    permission: "invoices.view",
+    title: "nav.group.stock",
+    items: [
+      {
+        path: "/inventory",
+        label: "nav.inventory",
+        icon: Package,
+        permission: "inventory.view",
+      },
+      {
+        path: "/suppliers",
+        label: "nav.suppliers",
+        icon: Truck,
+        permission: "suppliers.view",
+      },
+      {
+        path: "/purchase-orders",
+        label: "nav.purchaseOrders",
+        icon: ClipboardList,
+        permission: "purchase_orders.view",
+      },
+    ],
   },
   {
-    path: "/documents",
-    label: "nav.documents",
-    icon: FilePenLine,
-    permission: "documents.view",
+    title: "nav.group.work",
+    items: [
+      {
+        path: "/projects",
+        label: "nav.projects",
+        icon: BriefcaseBusiness,
+        permission: "projects.view",
+      },
+      {
+        path: "/tasks",
+        label: "nav.tasks",
+        icon: ListTodo,
+        permission: "tasks.view",
+      },
+    ],
   },
   {
-    path: "/projects",
-    label: "nav.projects",
-    icon: BriefcaseBusiness,
-    permission: "projects.view",
+    title: "nav.group.mine",
+    items: [
+      {
+        path: "/my-attendance",
+        label: "nav.myAttendance",
+        icon: CalendarClock,
+        permission: "attendance.view_own",
+      },
+      {
+        path: "/my-payslips",
+        label: "nav.myPayslips",
+        icon: Wallet,
+        permission: "payroll.view_own",
+      },
+    ],
   },
   {
-    path: "/tasks",
-    label: "nav.tasks",
-    icon: ListTodo,
-    permission: "tasks.view",
+    title: "nav.group.company",
+    items: [
+      {
+        path: "/payslips",
+        label: "nav.payslips",
+        icon: ScrollText,
+        permission: "payroll.view",
+      },
+      {
+        path: "/documents",
+        label: "nav.documents",
+        icon: Palette,
+        permission: "documents.view",
+      },
+      {
+        path: "/team",
+        label: "nav.team",
+        icon: UserCog,
+        permission: "users.manage",
+      },
+      {
+        path: "/billing",
+        label: "nav.billing",
+        icon: CreditCard,
+        permission: "billing.view",
+      },
+      {
+        path: "/platform",
+        label: "nav.platform",
+        icon: Settings2,
+        platform: true,
+      },
+    ],
   },
-  {
-    path: "/my-attendance",
-    label: "nav.myAttendance",
-    icon: CalendarClock,
-    permission: "attendance.view_own",
-  },
-  {
-    path: "/my-payslips",
-    label: "nav.myPayslips",
-    icon: Wallet,
-    permission: "payroll.view_own",
-  },
-  {
-    path: "/payslips",
-    label: "nav.payslips",
-    icon: ReceiptText,
-    permission: "payroll.view",
-  },
-  {
-    path: "/team",
-    label: "nav.team",
-    icon: UserCog,
-    permission: "users.manage",
-  },
-  {
-    path: "/billing",
-    label: "nav.billing",
-    icon: FileText,
-    permission: "billing.view",
-  },
-  {
-    path: "/inventory",
-    label: "nav.inventory",
-    icon: BriefcaseBusiness,
-    permission: "inventory.view",
-  },
-  { path: "/platform", label: "nav.platform", icon: Settings2, platform: true },
 ];
+/** What the "New" menu starts, each only for the people allowed to do it. */
+const QUICK = [
+  {
+    href: "/commercial?new=1",
+    label: "quick.invoice",
+    icon: ReceiptText,
+    permission: ["invoices.create", "invoices.issue", "invoices.view"],
+  },
+  {
+    href: "/quotations/new",
+    label: "dashboard.newQuotation",
+    icon: FileText,
+    permission: "quotations.create",
+  },
+  {
+    href: "/customers?new=1",
+    label: "dashboard.newCustomer",
+    icon: Users,
+    permission: "customers.create",
+  },
+  {
+    href: "/inventory?new=1",
+    label: "quick.product",
+    icon: Package,
+    permission: ["inventory.receive", "inventory.view"],
+  },
+  {
+    href: "/projects/new",
+    label: "dashboard.newProject",
+    icon: BriefcaseBusiness,
+    permission: "projects.create",
+  },
+];
+const permitted = (s, item) =>
+  item.platform
+    ? s.permissions.some((p) => p.startsWith("platform."))
+    : [item.permission ?? []].flat().every((p) => s.permissions.includes(p));
 
 function useSession() {
   const [value, setValue] = useState(store.get());
@@ -257,7 +374,7 @@ function Router() {
         <span>{t("common.verifyingSession")}</span>
       </div>
     );
-  if (first === "login" || first === "forgot-password")
+  if (!first || first === "login" || first === "forgot-password")
     return <DashboardRedirect />;
   return <Shell session={current} route={route} />;
 }
@@ -289,18 +406,31 @@ function Shell({ session, route }) {
       setSwitching(false);
     }
   };
-  const nav = useMemo(
+  const groups = useMemo(
     () =>
-      NAV.filter((item) =>
-        item.platform
-          ? session.permissions.some((p) => p.startsWith("platform."))
-          : !item.permission || can(session, item.permission),
-      ),
+      NAV_GROUPS.map((group) => ({
+        ...group,
+        items: group.items.filter((item) => permitted(session, item)),
+      })).filter((group) => group.items.length),
     [session.permissions],
   );
+  const nav = groups.flatMap((group) => group.items);
   const [first, second] = route.segments;
   const mfaGate = session.mfaEnrollmentRequired;
   useEffect(() => setMenuOpen(false), [route.path]);
+  const menuButton = useRef(null);
+  const closeButton = useRef(null);
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    closeButton.current?.focus();
+    const onKey = (event) => {
+      if (event.key !== "Escape") return;
+      setMenuOpen(false);
+      menuButton.current?.focus();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [menuOpen]);
   useEffect(() => {
     document.title = `${t(nav.find((n) => `/${first ?? ""}` === n.path)?.label ?? "nav.account")} · Operix`;
   });
@@ -332,13 +462,26 @@ function Shell({ session, route }) {
     first === "commercial" &&
     can(session, "invoices.view", "documents.view")
   )
-    screen = <Commercial session={session} />;
+    screen = <Commercial session={session} query={route.query} />;
   else if (first === "documents" && can(session, "documents.view"))
     screen = <Studio session={session} route={route} />;
   else if (first === "billing" && can(session, "billing.view"))
     screen = <Subscription session={session} />;
   else if (first === "inventory" && can(session, "inventory.view"))
-    screen = <Inventory session={session} />;
+    screen = <Inventory session={session} query={route.query} />;
+  else if (first === "reports" && nav.some((n) => n.path === "/reports"))
+    screen = <Reports session={session} />;
+  else if (first === "leads" && can(session, "leads.view"))
+    screen = <RecordBook book="leads" session={session} query={route.query} />;
+  else if (first === "suppliers" && can(session, "suppliers.view"))
+    screen = (
+      <RecordBook book="suppliers" session={session} query={route.query} />
+    );
+  else if (
+    first === "purchase-orders" &&
+    can(session, "purchase_orders.view")
+  )
+    screen = <PurchaseOrders session={session} query={route.query} />;
   else if (
     first === "platform" &&
     session.permissions.some((p) => p.startsWith("platform."))
@@ -415,11 +558,12 @@ function Shell({ session, route }) {
       >
         {t("common.skipToContent")}
       </a>
-      <aside className={`px-sidebar ${menuOpen ? "open" : ""}`}>
+      <aside id="px-sidebar" className={`px-sidebar ${menuOpen ? "open" : ""}`}>
         <div className="px-sidebar-top">
           <Brand light />
           <button
             type="button"
+            ref={closeButton}
             className="px-icon-btn px-close-menu"
             onClick={() => setMenuOpen(false)}
             aria-label={t("common.closeMenu")}
@@ -438,26 +582,31 @@ function Shell({ session, route }) {
         </div>
         <nav aria-label={t("nav.primary")}>
           {!mfaGate &&
-            nav.map(({ path, label, icon: Icon }) => {
-              const active = `/${first}` === path;
-              return (
-                <a
-                  key={path}
-                  href={path}
-                  className={active ? "active" : ""}
-                  aria-current={active ? "page" : undefined}
-                >
-                  <Icon aria-hidden="true" />
-                  <span>{t(label)}</span>
-                </a>
-              );
-            })}
+            groups.map(({ title, items }) => (
+              <React.Fragment key={title ?? "home"}>
+                {title && <p className="px-nav-title">{t(title)}</p>}
+                {items.map(({ path, label, icon: Icon }) => {
+                  const active = `/${first}` === path;
+                  return (
+                    <a
+                      key={path}
+                      href={path}
+                      className={active ? "active" : ""}
+                      aria-current={active ? "page" : undefined}
+                    >
+                      <Icon aria-hidden="true" />
+                      <span>{t(label)}</span>
+                    </a>
+                  );
+                })}
+              </React.Fragment>
+            ))}
           <a
             href="/account"
             className={first === "account" || mfaGate ? "active" : ""}
             aria-current={first === "account" ? "page" : undefined}
           >
-            <Settings2 aria-hidden="true" />
+            <UserRound aria-hidden="true" />
             <span>{t("nav.account")}</span>
           </a>
         </nav>
@@ -494,16 +643,36 @@ function Shell({ session, route }) {
         <header className="px-topbar">
           <button
             type="button"
+            ref={menuButton}
             className="px-icon-btn px-menu-btn"
+            aria-expanded={menuOpen}
+            aria-controls="px-sidebar"
             onClick={() => setMenuOpen(true)}
             aria-label={t("common.openMenu")}
           >
-            <Menu aria-hidden="true" />
+            <MenuIcon aria-hidden="true" />
           </button>
           <div className="px-topbar-brand">
             <Brand />
           </div>
-          <span className="px-pilot-tag">{t("nav.pilot")}</span>
+          {!mfaGate && (
+            <>
+              <Find
+                pages={nav.map((item) => ({ ...item, label: t(item.label) }))}
+              />
+              <Menu
+                label={t("quick.new")}
+                icon={Plus}
+                items={
+                  session.subscriptionNotice?.readOnly
+                    ? []
+                    : QUICK.filter((item) => permitted(session, item)).map(
+                        (item) => ({ ...item, label: t(item.label) }),
+                      )
+                }
+              />
+            </>
+          )}
           <details className="px-role-menu">
             <summary>
               {session.user.firstName} {session.user.lastName} /{" "}
@@ -545,23 +714,33 @@ function Shell({ session, route }) {
           {session.subscriptionNotice &&
             (session.subscriptionNotice.readOnly ||
               session.subscriptionNotice.upcoming) && (
-              <aside className="px-alert" role="status">
+              <aside className="px-alert px-alert-warning" role="status">
                 <span>
                   {t(
                     session.subscriptionNotice.readOnly
                       ? "billing.readOnlyNotice"
                       : "billing.expiryNotice",
                     {
-                      date: new Date(
-                        session.subscriptionNotice.endsAt,
-                      ).toLocaleDateString(),
+                      date: date(
+                        String(session.subscriptionNotice.endsAt).slice(0, 10),
+                      ),
                     },
                   )}
                 </span>
                 <a href="/billing">{t("nav.billing")}</a>
               </aside>
             )}
-          <React.Fragment key={session.role?.id}>{screen}</React.Fragment>
+          <ErrorBoundary key={`${session.role?.id}:${visitId()}`}>
+            <Suspense
+              fallback={
+                <div className="px-state" role="status">
+                  {t("common.loading")}
+                </div>
+              }
+            >
+              {screen}
+            </Suspense>
+          </ErrorBoundary>
         </main>
         {!mfaGate && <HelpButton session={session} path={`/${first ?? ""}`} />}
       </div>

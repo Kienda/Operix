@@ -46,13 +46,16 @@ import { RequirePermissions } from '../security/permissions.decorator';
 import type { AuthenticatedRequest } from '../security/request-context';
 import { decimal, money } from './decimal';
 import { documentBrand, DOCUMENT_TEMPLATES, template, validLogo } from './document-templates';
-import { postStockMovement } from './inventory.controller';
+import { cancellationKey, postStockMovement } from './inventory.controller';
 
 class BusinessDto {
   @IsIn(Object.keys(BUSINESS_PROFILES)) industry!: string;
   @IsIn(['en', 'fr']) language!: string;
   @IsIn(['A4', 'A5', 'receipt', 'thermal']) format!: string;
   @IsObject() branding!: Record<string, unknown>;
+}
+class CancelDto {
+  @IsString() @MinLength(5) @MaxLength(500) reason!: string;
 }
 class LineDto {
   @IsOptional() @IsUUID() inventoryItemId?: string;
@@ -358,6 +361,87 @@ export class CommercialController {
     }
   }
 
+  /**
+   * Corrects a mistake before any money is attached: the invoice keeps its number and
+   * content, stops being owed, and the goods it took from stock come back.
+   */
+  @RequirePermissions('invoices.view', 'invoices.cancel')
+  @Post('invoices/:id/cancel')
+  cancel(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: CancelDto,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return serializable(this.db, async (tx) => {
+      const invoice = await tx.invoice.findFirst({
+        where: { AND: [financialWhere(req.auth), { id }] },
+        include: {
+          allocations: {
+            where: { payment: { status: { in: ['PENDING_VERIFICATION', 'VERIFIED'] } } },
+            select: { id: true },
+          },
+        },
+      });
+      if (!invoice) throw new NotFoundException('Invoice not found');
+      if (invoice.status === 'CANCELLED')
+        return { id, number: invoice.number, status: invoice.status };
+      if (!invoice.paid.isZero() || invoice.allocations.length)
+        throw new BadRequestException('An invoice with a recorded payment cannot be cancelled');
+      const official = await tx.issuedDocument.findFirst({
+        where: {
+          organizationId: req.auth.organizationId,
+          kind: 'invoice',
+          sourceId: id,
+          status: 'ISSUED',
+        },
+        select: { id: true },
+      });
+      if (official)
+        throw new BadRequestException('Void the official document before cancelling this invoice');
+      await tx.invoice.update({ where: { id }, data: { status: 'CANCELLED' } });
+      const items = jsonObject(jsonObject(invoice.data).document).items;
+      const quantities = new Map<string, Prisma.Decimal>();
+      for (const line of Array.isArray(items) ? items.map(jsonObject) : [])
+        if (typeof line.inventoryItemId === 'string')
+          quantities.set(
+            line.inventoryItemId,
+            (quantities.get(line.inventoryItemId) ?? new Prisma.Decimal(0)).add(
+              String(line.quantity),
+            ),
+          );
+      for (const [itemId, quantity] of [...quantities].sort(([a], [b]) => a.localeCompare(b)))
+        await postStockMovement(tx, req, itemId, {
+          type: 'RETURN',
+          quantity: quantity.toFixed(),
+          idempotencyKey: cancellationKey(id),
+          referenceType: 'invoice',
+          referenceId: id,
+          notes: `Invoice cancelled ${invoice.number}`,
+        });
+      // Links already sent would keep showing an amount that is no longer due.
+      await tx.documentShare.updateMany({
+        where: {
+          organizationId: req.auth.organizationId,
+          kind: 'invoice',
+          resourceId: id,
+          revokedAt: null,
+        },
+        data: { revokedAt: new Date() },
+      });
+      await tx.auditLog.create({
+        data: {
+          organizationId: req.auth.organizationId,
+          userId: req.auth.userId,
+          action: 'invoice.cancelled',
+          resource: 'invoice',
+          resourceId: id,
+          metadata: { reason: body.reason.trim() },
+        },
+      });
+      return { id, number: invoice.number, status: 'CANCELLED' };
+    });
+  }
+
   @RequirePermissions('invoices.view')
   @Get('invoices/:id/document')
   async invoiceDocument(@Param('id', ParseUUIDPipe) id: string, @Req() req: AuthenticatedRequest) {
@@ -368,8 +452,11 @@ export class CommercialController {
       throw new NotFoundException('Issued document not found');
     return {
       ...jsonObject(jsonObject(row.data).document),
+      customerId: row.customerId,
+      branchId: row.branchId,
       paid: row.paid.toFixed(),
-      outstanding: row.total.sub(row.paid).toFixed(),
+      outstanding: row.status === 'CANCELLED' ? '0' : row.total.sub(row.paid).toFixed(),
+      status: row.status,
     };
   }
 

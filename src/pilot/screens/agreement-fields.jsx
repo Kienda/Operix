@@ -1,5 +1,6 @@
 import React from "react";
 import { Field } from "../ui.jsx";
+import { ct } from "../commercial-i18n.js";
 import { gt } from "../guinea-i18n.js";
 export default function AgreementFields({
   quote,
@@ -124,6 +125,8 @@ export default function AgreementFields({
                 quote.fees.filter((_, i) => i !== index),
               )
             }
+            aria-label={ct("remove")}
+            title={ct("remove")}
           >
             ×
           </button>

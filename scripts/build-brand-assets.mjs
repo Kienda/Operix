@@ -28,7 +28,7 @@ const svg = (viewBox, body, label) =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" role="img" aria-label="${label}">\n  ${body}\n</svg>\n`;
 
 const subtitle = (fill) =>
-  `<text x="0" y="130" textLength="546" lengthAdjust="spacing" fill="${fill}" font-family="Montserrat, 'Segoe UI', Arial, sans-serif" font-weight="600" font-size="21">${SUBTITLE}</text>`;
+  `<text x="0" y="130" textLength="546" lengthAdjust="spacing" fill="${fill}" font-family="Figtree, 'Segoe UI', Arial, sans-serif" font-weight="600" font-size="21">${SUBTITLE}</text>`;
 
 const mark = ({ framed = true, mono = false } = {}) => {
   const ink = mono ? 'currentColor' : null;
