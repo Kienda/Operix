@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 # musl build: Prisma engines and native modules (argon2) must match the Alpine runtime.
-FROM node:26-alpine3.24@sha256:5ad993aa6dbdfde1ee44f2e9d3cfba127e9985815965d4269b7ade77b54a8392 AS build
+FROM node:26-alpine3.24@sha256:dd6f241b9c59c6b93629e3b597f4581a834bce342b9834a68cd6cb264abe113f AS build
 RUN apk add --no-cache python3 make g++ openssl && npm install --global pnpm@11.1.3
 WORKDIR /build/backend
 COPY backend/ ./
@@ -35,7 +35,7 @@ ADD --checksum=sha256:48f49e5943321632c10d331fe6b27e4e5340df1573f5ee3a42fbe37b63
 # SHA256-pinned and signature-verified against the base's Alpine keys, installed offline
 # with an exact inventory check. npm/npx/corepack/yarn are removed: the runtime never
 # installs packages and their bundled dependencies carried the remaining findings.
-FROM node:26-alpine3.24@sha256:5ad993aa6dbdfde1ee44f2e9d3cfba127e9985815965d4269b7ade77b54a8392 AS base
+FROM node:26-alpine3.24@sha256:dd6f241b9c59c6b93629e3b597f4581a834bce342b9834a68cd6cb264abe113f AS base
 ARG TARGETARCH
 RUN --network=none --mount=from=runtime-packages,target=/packages,readonly \
     case "$TARGETARCH" in amd64) bb=r35;; arm64) bb=r32;; *) exit 1;; esac \
